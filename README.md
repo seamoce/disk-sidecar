@@ -26,7 +26,7 @@ finds the files that exist twice. It runs on your own computer; nothing is sent 
 ## Install
 
 1. Download the build for your system from the
-   [releases page](https://github.com/sim186/disk-sidecar/releases). To use the same disk on
+   [releases page](https://github.com/seamoce/disk-sidecar/releases). To use the same disk on
    several kinds of computer, download `disk-sidecar-…-all-systems.zip` and unzip it.
 2. **Double click the program you downloaded.** Your browser opens and asks where to install Disk
    Sidecar: choose a connected disk and press Install. It copies itself there and scans the disk. No

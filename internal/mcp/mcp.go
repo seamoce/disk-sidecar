@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sim186/disk-sidecar/internal/assets"
-	"github.com/sim186/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/assets"
+	"github.com/seamoce/disk-sidecar/internal/idx"
 )
 
 type row = map[string]any

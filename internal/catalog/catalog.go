@@ -15,9 +15,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/idx"
-	"github.com/sim186/disk-sidecar/internal/phone"
-	"github.com/sim186/disk-sidecar/internal/refusal"
+	"github.com/seamoce/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/phone"
+	"github.com/seamoce/disk-sidecar/internal/refusal"
 )
 
 // Options says where to look for disks.

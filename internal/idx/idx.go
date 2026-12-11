@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sim186/disk-sidecar/internal/assets"
+	"github.com/seamoce/disk-sidecar/internal/assets"
 	_ "modernc.org/sqlite" // pure Go SQLite, with FTS5: no C compiler, builds for every system
 )
 

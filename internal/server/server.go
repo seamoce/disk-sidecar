@@ -22,11 +22,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/assets"
-	"github.com/sim186/disk-sidecar/internal/catalog"
-	"github.com/sim186/disk-sidecar/internal/farewell"
-	"github.com/sim186/disk-sidecar/internal/phone"
-	"github.com/sim186/disk-sidecar/internal/refusal"
+	"github.com/seamoce/disk-sidecar/internal/assets"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/farewell"
+	"github.com/seamoce/disk-sidecar/internal/phone"
+	"github.com/seamoce/disk-sidecar/internal/refusal"
 )
 
 // Config of the server.

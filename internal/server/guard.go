@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/sim186/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
 )
 
 // The system disk is not a disk like the others: it holds the operating system and the programs.

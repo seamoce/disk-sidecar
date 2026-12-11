@@ -7,7 +7,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/sim186/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/idx"
 )
 
 func write(t *testing.T, root, rel, body string) {

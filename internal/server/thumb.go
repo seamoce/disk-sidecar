@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sim186/disk-sidecar/internal/scan"
-	"github.com/sim186/disk-sidecar/internal/thumb"
+	"github.com/seamoce/disk-sidecar/internal/scan"
+	"github.com/seamoce/disk-sidecar/internal/thumb"
 )
 
 // serveThumb answers an <img> tag, which cannot send the token header: the token travels in the

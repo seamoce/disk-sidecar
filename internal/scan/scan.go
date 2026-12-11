@@ -20,7 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/sim186/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/idx"
 )
 
 const maxTextBytes = 256 * 1024

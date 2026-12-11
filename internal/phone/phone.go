@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/idx"
-	"github.com/sim186/disk-sidecar/internal/scan"
+	"github.com/seamoce/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/scan"
 )
 
 // Device is a phone that is connected now.

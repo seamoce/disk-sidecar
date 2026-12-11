@@ -15,10 +15,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sim186/disk-sidecar/internal/catalog"
-	"github.com/sim186/disk-sidecar/internal/farewell"
-	"github.com/sim186/disk-sidecar/internal/idx"
-	"github.com/sim186/disk-sidecar/internal/refusal"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/farewell"
+	"github.com/seamoce/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/refusal"
 )
 
 // PartSuffix marks a file that is still being written.

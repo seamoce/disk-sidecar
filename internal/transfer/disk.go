@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/farewell"
-	"github.com/sim186/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/farewell"
+	"github.com/seamoce/disk-sidecar/internal/idx"
 )
 
 // FromDisks is the origin of items checked on disks (farewell.Box.Check): files on this computer,

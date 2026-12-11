@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/catalog"
-	"github.com/sim186/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/idx"
 )
 
 // indexFile returns the path of the index to hand to the page: a lean, consistent copy of the

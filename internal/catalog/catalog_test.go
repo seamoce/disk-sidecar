@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sim186/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/idx"
 )
 
 // disk makes a mounted disk under mounts with one source called label.

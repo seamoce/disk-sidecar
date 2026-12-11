@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/catalog"
-	"github.com/sim186/disk-sidecar/internal/idx"
-	"github.com/sim186/disk-sidecar/internal/refusal"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/refusal"
 )
 
 // Dir is where the farewell box is, relative to the root of each disk.

@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"sync"
 
-	"github.com/sim186/disk-sidecar/internal/refusal"
+	"github.com/seamoce/disk-sidecar/internal/refusal"
 )
 
 func refuse(format string, a ...any) error { return refusal.New(format, a...) }

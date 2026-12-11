@@ -1,4 +1,4 @@
-module github.com/sim186/disk-sidecar
+module github.com/seamoce/disk-sidecar
 
 go 1.26.0
 

@@ -15,8 +15,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sim186/disk-sidecar/internal/assets"
-	"github.com/sim186/disk-sidecar/internal/scan"
+	"github.com/seamoce/disk-sidecar/internal/assets"
+	"github.com/seamoce/disk-sidecar/internal/scan"
 )
 
 // Options for Run.

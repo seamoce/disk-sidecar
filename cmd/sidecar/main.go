@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/assets"
-	"github.com/sim186/disk-sidecar/internal/hashdups"
-	"github.com/sim186/disk-sidecar/internal/install"
-	"github.com/sim186/disk-sidecar/internal/mcp"
-	"github.com/sim186/disk-sidecar/internal/merge"
-	"github.com/sim186/disk-sidecar/internal/phone"
-	"github.com/sim186/disk-sidecar/internal/scan"
-	"github.com/sim186/disk-sidecar/internal/server"
+	"github.com/seamoce/disk-sidecar/internal/assets"
+	"github.com/seamoce/disk-sidecar/internal/hashdups"
+	"github.com/seamoce/disk-sidecar/internal/install"
+	"github.com/seamoce/disk-sidecar/internal/mcp"
+	"github.com/seamoce/disk-sidecar/internal/merge"
+	"github.com/seamoce/disk-sidecar/internal/phone"
+	"github.com/seamoce/disk-sidecar/internal/scan"
+	"github.com/seamoce/disk-sidecar/internal/server"
 )
 
 const usage = `Sidecar %s: a catalog that lives on each of your external disks.
