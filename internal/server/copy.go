@@ -1,9 +1,9 @@
 package server
 
 import (
-	"github.com/sim186/disk-sidecar/internal/farewell"
-	"github.com/sim186/disk-sidecar/internal/idx"
-	"github.com/sim186/disk-sidecar/internal/transfer"
+	"github.com/seamoce/disk-sidecar/internal/farewell"
+	"github.com/seamoce/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/transfer"
 )
 
 type copyReq struct {

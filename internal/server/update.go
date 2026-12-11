@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/assets"
+	"github.com/seamoce/disk-sidecar/internal/assets"
 )
 
 const (
-	updateURL   = "https://api.github.com/repos/sim186/disk-sidecar/releases/latest"
+	updateURL   = "https://api.github.com/repos/seamoce/disk-sidecar/releases/latest"
 	updateEvery = 24 * time.Hour
 )
 

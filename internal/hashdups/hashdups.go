@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/idx"
-	"github.com/sim186/disk-sidecar/internal/scan"
+	"github.com/seamoce/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/scan"
 )
 
 // Options for Run.

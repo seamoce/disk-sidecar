@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/catalog"
-	"github.com/sim186/disk-sidecar/internal/idx"
-	"github.com/sim186/disk-sidecar/internal/scan"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/scan"
 )
 
 type disks struct {
@@ -138,6 +138,31 @@ func TestNeverTheLastCopy(t *testing.T) {
 	}
 }
 
+func TestNeverTheLastCopyWaitingInTheBox(t *testing.T) {
+	d := setup(t)
+	// one copy goes first: another is still live on Disk B
+	if _, err := d.box().LetGo([]Item{{"Disk A", "foto/shared.bin"}}); err != nil {
+		t.Fatalf("first copy: %v", err)
+	}
+	// moving the other live copy would leave every copy in the box
+	_, err := d.box().LetGo([]Item{{"Disk B", "backup/shared.bin"}})
+	refusedWith(t, err, "farewell box")
+	if !exists(d.B + "/backup/shared.bin") {
+		t.Fatal("moved anyway")
+	}
+	// bring the first copy back: letting the second go is fine again
+	w := d.box().Contents()
+	if len(w) != 1 {
+		t.Fatalf("contents: %+v", w)
+	}
+	if _, err := d.box().Restore(w[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.box().LetGo([]Item{{"Disk B", "backup/shared.bin"}}); err != nil {
+		t.Fatalf("after restore: %v", err)
+	}
+}
+
 func TestRefusesWhatChangedSinceTheScan(t *testing.T) {
 	d := setup(t)
 	time.Sleep(1100 * time.Millisecond) // modification times are kept in seconds
@@ -170,6 +195,50 @@ func TestRefusals(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", what, err)
 		}
+	}
+}
+
+func mark(t *testing.T, root, label, path string, m *string) {
+	t.Helper()
+	db, err := idx.Open(filepath.Join(root, ".sidecar", "index.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var sid int64
+	if err := db.QueryRow(`SELECT id FROM sources WHERE label=?`, label).Scan(&sid); err != nil {
+		t.Fatal(err)
+	}
+	if err := idx.SetMark(db, sid, path, m, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFolderHoldingKeptItemsIsRefused(t *testing.T) {
+	d := setup(t)
+	keep, review := "keep", "review"
+	mark(t, d.A, "Disk A", "doc/note.txt", &keep)
+	mark(t, d.A, "Disk A", "doc/ghost.txt", &review) // not in the folder: stale, must not block on its own
+	_, err := d.box().LetGo([]Item{{"Disk A", "doc"}})
+	refusedWith(t, err, "Keep or Not sure")
+	if !exists(d.A + "/doc/note.txt") {
+		t.Fatal("moved anyway")
+	}
+	mark(t, d.A, "Disk A", "doc/note.txt", nil)
+	if _, err := d.box().LetGo([]Item{{"Disk A", "doc"}}); err != nil {
+		t.Fatalf("unmarked: %v", err)
+	}
+	if exists(d.A + "/doc/note.txt") {
+		t.Fatal("not moved after unmarking")
+	}
+}
+
+func TestStaleMarksDoNotBlock(t *testing.T) {
+	d := setup(t)
+	review := "review"
+	mark(t, d.A, "Disk A", "foto/ghost.txt", &review) // no such file in the folder
+	if _, err := d.box().LetGo([]Item{{"Disk A", "foto/onlyA.bin"}, {"Disk A", "foto"}}); err != nil {
+		t.Fatalf("a stale mark must not block: %v", err)
 	}
 }
 

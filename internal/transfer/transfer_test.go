@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sim186/disk-sidecar/internal/catalog"
-	"github.com/sim186/disk-sidecar/internal/farewell"
-	"github.com/sim186/disk-sidecar/internal/idx"
-	"github.com/sim186/disk-sidecar/internal/scan"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/farewell"
+	"github.com/seamoce/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/scan"
 )
 
 func write(t *testing.T, p, body string) {

@@ -1,7 +1,7 @@
 # Sidecar
 
 This folder is the catalog of the disk it sits on. It is created and updated by Disk Sidecar
-(https://github.com/sim186/disk-sidecar), version in `VERSION`.
+(https://github.com/seamoce/disk-sidecar), version in `VERSION`.
 
 - **Open the catalog:** double click `open-sidecar.command` (Mac) or `open-sidecar.bat` (Windows).
   Nothing else to install. The program for each system is in `bin/`; `sidecar` (or `sidecar.cmd`

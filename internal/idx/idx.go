@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sim186/disk-sidecar/internal/assets"
+	"github.com/seamoce/disk-sidecar/internal/assets"
 )
 
 // SchemaVersion changes only when the layout can no longer be handled by older programs.

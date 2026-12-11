@@ -26,7 +26,7 @@ finds the files that exist twice. It runs on your own computer; nothing is sent 
 ## Install
 
 1. Download the build for your system from the
-   [releases page](https://github.com/sim186/disk-sidecar/releases). To use the same disk on
+   [releases page](https://github.com/seamoce/disk-sidecar/releases). To use the same disk on
    several kinds of computer, download `disk-sidecar-…-all-systems.zip` and unzip it.
 2. **Double click the program you downloaded.** Your browser opens and asks where to install Disk
    Sidecar: choose a connected disk and press Install. It copies itself there and scans the disk. No
@@ -144,8 +144,10 @@ affected.
    undone, and the only one that frees space.
 
 The server refuses, whatever the page asks: paths outside a disk, files or folders that changed
-since the last scan, symlinks, anything on a read-only snapshot, and moving every remaining copy of
-a duplicated file across the plugged-in disks. Every action is appended to the disk's `log.csv`.
+since the last scan, symlinks, anything on a read-only snapshot, a folder that holds items marked
+Keep or Not sure, and moving every remaining copy of a duplicated file across the plugged-in disks
+(copies already waiting in the farewell box count as at risk, not as survivors). Every action is
+appended to the disk's `log.csv`.
 
 ### Several disks, and computers you cannot plug in
 

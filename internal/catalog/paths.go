@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sim186/disk-sidecar/internal/refusal"
+	"github.com/seamoce/disk-sidecar/internal/refusal"
 )
 
 // CleanRel validates a path sent by the page: relative, no "..", never inside .sidecar.

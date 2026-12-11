@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/catalog"
-	"github.com/sim186/disk-sidecar/internal/install"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/install"
 )
 
 const watchEvery = 2 * time.Second

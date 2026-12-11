@@ -33,7 +33,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sim186/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/idx"
 )
 
 // budgets in milliseconds, for 100,000 files; operations that grow with the disk scale with it.

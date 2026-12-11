@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sim186/disk-sidecar/internal/idx"
+	"github.com/seamoce/disk-sidecar/internal/idx"
 )
 
 // A fake adb stands in for an Android phone.

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/sim186/disk-sidecar/internal/catalog"
+	"github.com/seamoce/disk-sidecar/internal/catalog"
 )
 
 // diskFile resolves a source label and a path relative to its root to a file that is on a disk
