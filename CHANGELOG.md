@@ -4,16 +4,19 @@ All notable changes to Disk Sidecar. Versions follow [Semantic Versioning](https
 the layout of the index has its own number (`schema_version` in the index's `meta` table),
 which only changes when older programs could no longer read or write it safely.
 
-## Unreleased
+## 0.10.0
 
-- A server no longer burns CPU time after its disk is ejected or unplugged. It used to run from its own copy on the
-  disk: macOS unmounts disks on sleep and on a forced unplug, and a program whose code pages were on it keeps running
-  on unreadable pages, catching the CPU (two cores on a modern Mac) without reacting even to Ctrl+C. It now copies
-  itself once to this computer's own disk and serves from there (whoever re-executes from a copy keeps which disk it
-  is on: the catalog is the same, with the same home disk); the disk can afterwards be ejected or unplugged at any
-  time, and the server inside ends in the usual ways. A cold start of `serve` on a disk prints the line it does this
-  and where the copy lives (the per-user cache folder). If the copy cannot be made, the server keeps running from
-  the disk like before and says so.
+- Disk Sidecar now opens in its own window on macOS, Windows and Linux. Download the `disk-sidecar-desktop-…`
+  archive for your computer. No browser or separate server is needed. The portable CLI and `sidecar serve`
+  are still available, and existing catalogs work without conversion.
+- Opening the app again brings the existing window forward. Closing it finishes active disk operations and
+  removes the temporary catalog.
+- Faster folder navigation, type filters and duplicate searches. Marking a file updates its row instead of
+  rebuilding the list. See the [measurements on 100,000 files](docs/desktop-performance.md).
+- The farewell box refuses folders containing items marked Keep or Not sure. Copies already in the box
+  no longer count as safe copies when deciding whether the last remaining duplicate can be moved.
+- On macOS and Linux, Sidecar can run from a local copy when launched from a removable disk. This prevents
+  a busy loop if the disk disappears. If the copy fails, Sidecar warns that it is still running from the disk.
 
 ## 0.9.0
 
