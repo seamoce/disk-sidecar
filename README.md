@@ -265,10 +265,8 @@ This opens real windows and browser tabs. The second run includes startup verifi
 
 What has and has not been checked:
 
-- The tests pass on macOS (Apple silicon), also with the race detector, and the workflow in
-  `.github/workflows` has run them on GitHub: they pass on macOS and Linux. The first run on Windows
-  failed on a real bug (`--mounts` was ignored there), fixed in 0.2.1; that fix has not been through
-  GitHub yet. The Intel Mac build starts under Rosetta but has not run the tests.
+- GitHub Actions runs `go vet` and the Go test suite on macOS, Linux and Windows. A failure on any
+  of the three fails the test workflow. The Intel Mac build starts under Rosetta but has not run the tests.
 - Nobody has opened the catalog on Windows or Linux by hand: `open-sidecar.bat`, drive-letter
   discovery and Windows paths have only the automated tests behind them.
 - The page was checked with a headless browser, not by a person clicking through every dialog.

@@ -357,14 +357,13 @@ func freePort(t *testing.T) int {
 }
 
 // newServer builds two plugged-in disks and a snapshot of a third computer, and serves them.
-func newServer(t *testing.T) *srv { return newServerHome(t, "") }
+func newServer(t *testing.T) *srv { return newServerIn(t, "") }
 
-// newServerHome is newServer with the user's home folder at tmp/home. The system-disk guard only lets
-// Sidecar change files inside a home folder (or on a disk mounted under /Volumes, /media, /mnt), so the
-// plain newServer makes the whole fake world a home folder; with home set, the fake disks are "system".
-func newServerHome(t *testing.T, home string) *srv {
+// Put the fake disks under a chosen subfolder of the server's own temporary home.
+// The runner's temp directory may itself be under a real user profile (e.g. AppData).
+func newServerIn(t *testing.T, subdir string) *srv {
 	tmp := tempDir(t)
-	s := &srv{t: t, vol: filepath.Join(tmp, "Volumes")}
+	s := &srv{t: t, vol: filepath.Join(tmp, subdir, "Volumes")}
 	s.A, s.B = s.vol+"/DiskA", s.vol+"/DiskB"
 	write(t, s.A+"/foto/shared.bin", blob(1_500_000, 1))
 	write(t, s.B+"/backup/shared.bin", blob(1_500_000, 1))
@@ -392,12 +391,11 @@ func newServerHome(t *testing.T, home string) *srv {
 
 	s.port = freePort(t)
 	cmd := exec.Command(s.A+"/.sidecar/"+discBin(), "serve", "--port", fmt.Sprint(s.port), "--no-open", "--no-update-check", "--no-default-mounts", "--mounts", s.vol)
-	h := tmp
-	if home != "" {
-		h = filepath.Join(tmp, home)
-		os.MkdirAll(h, 0o755)
+	cmd.Env = append(os.Environ(), "HOME="+tmp, "USERPROFILE="+tmp)
+	if runtime.GOOS == "windows" {
+		// The fixture must play the system disk even when TEMP is on another drive.
+		cmd.Env = append(cmd.Env, "SystemDrive="+filepath.VolumeName(tmp))
 	}
-	cmd.Env = append(os.Environ(), "HOME="+h, "USERPROFILE="+h)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -797,7 +795,8 @@ func TestServerCopiesBetweenDisksAndVerifies(t *testing.T) {
 }
 
 func TestServerNeverTouchesTheSystemDiskOutsideUserFolders(t *testing.T) {
-	s := newServerHome(t, "home") // the fake disks are not under the user's home: they play the system disk
+	// A hidden program-data folder is protected on every system, regardless of TEMP.
+	s := newServerIn(t, ".private")
 	s.waitStartup()
 	item := func(src, p string) map[string]string { return map[string]string{"source": src, "path": p} }
 	for _, c := range []struct {
@@ -808,7 +807,7 @@ func TestServerNeverTouchesTheSystemDiskOutsideUserFolders(t *testing.T) {
 		{"/api/copy", map[string]any{"items": []any{item("Disk A", "foto/onlyA.bin")}, "to": item("Disk B", "x")}},
 	} {
 		st, _, msg := s.job(c.path, c.body)
-		if st != "error" || !strings.Contains(msg, "outside your user folders") {
+		if st != "error" || !strings.Contains(msg, "where programs keep their own data") {
 			t.Errorf("%s: %s %q", c.path, st, msg)
 		}
 	}
@@ -869,9 +868,14 @@ func TestServerUpdateNoticeAndInstallOnADisk(t *testing.T) {
 
 	_, r := s.call("/api/disks")
 	have := map[string]bool{}
+	var plainPath string
 	for _, d := range r["disks"].([]any) {
 		m := d.(map[string]any)
-		have[m["name"].(string)] = m["has_sidecar"].(bool)
+		name := m["name"].(string)
+		have[name] = m["has_sidecar"].(bool)
+		if name == "Plain" {
+			plainPath = m["path"].(string)
+		}
 	}
 	if done, ok := have["Done"]; !ok || !done {
 		t.Fatalf("disks: %v", have)
@@ -882,10 +886,13 @@ func TestServerUpdateNoticeAndInstallOnADisk(t *testing.T) {
 	if st, _, msg := s.job("/api/disk/setup", map[string]string{"path": "/etc"}); st != "rejected" || !strings.Contains(msg, "not connected") {
 		t.Fatalf("setup of a folder that is not a mounted disk: %s %s", st, msg)
 	}
-	if st, _, msg := s.job("/api/disk/setup", map[string]string{"path": vol + "/Plain"}); st != "done" {
+	// Like the app, send the exact path returned by /api/disks, including native separators.
+	if st, _, msg := s.job("/api/disk/setup", map[string]string{"path": plainPath}); st != "done" {
 		t.Fatalf("setup: %s %s", st, msg)
 	}
-	if count(t, vol+"/Plain/.sidecar/index.db", "select count(*) from files") != 1 || !exists(vol+"/Plain/Open Sidecar.command") {
-		t.Fatal("the disk was not installed and scanned")
+	plain := filepath.Join(vol, "Plain")
+	if count(t, filepath.Join(plain, ".sidecar", "index.db"), "select count(*) from files") != 1 ||
+		!exists(filepath.Join(plain, "Open Sidecar.command")) || !exists(filepath.Join(plain, "Open Sidecar.bat")) {
+		t.Fatal("the disk was not installed and scanned with both launchers")
 	}
 }
