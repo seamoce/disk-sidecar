@@ -1,7 +1,9 @@
 // Package farewell is the farewell box: files the user lets go of are moved to a quarantine
 // folder on their own disk, from where they can be restored, until the box is emptied for good.
 // It holds every rule that protects files: nothing that changed since the scan, never the last
-// copy of a duplicated file, nothing the guard refuses, nothing outside its disk.
+// copy of a duplicated file (copies waiting in the box count as at risk, not as survivors), no
+// folder that holds items marked Keep or Not sure, nothing the guard refuses, nothing outside
+// its disk.
 package farewell
 
 import (
@@ -241,8 +243,10 @@ func (b Box) checkOne(db *sql.DB, src *catalog.Source, rel string) (*Pick, error
 	return p, nil
 }
 
-// checkLastCopy refuses a move that would remove every remaining copy of a duplicated file,
-// counting the copies on all plugged-in disks.
+// checkLastCopy refuses a move that would remove every remaining copy of a duplicated file.
+// It counts the copies on the plugged-in disks: copies in snapshots or on phones do not count
+// (they may be out of date), and copies that already wait in the farewell box count as at risk,
+// not as survivors — releasing the box would delete them too.
 func checkLastCopy(liveDBs []string, picks []*Pick) error {
 	moving := map[string]int{}
 	for _, p := range picks {
@@ -259,7 +263,7 @@ func checkLastCopy(liveDBs []string, picks []*Pick) error {
 	for k := range moving {
 		shas = append(shas, k)
 	}
-	total := map[string]int{}
+	total, boxed := map[string]int{}, map[string]int{}
 	for _, p := range liveDBs {
 		db, err := idx.OpenRO(p)
 		if err != nil {
@@ -271,46 +275,124 @@ func checkLastCopy(liveDBs []string, picks []*Pick) error {
 			for j, c := range chunk {
 				args[j] = c
 			}
-			rs, err := db.Query(`SELECT sha256, COUNT(*) FROM files WHERE sha256 IN (`+idx.Placeholders(len(chunk))+`) GROUP BY sha256`, args...)
-			if err != nil {
-				continue
-			}
-			for rs.Next() {
-				var sha string
-				var n int
-				if rs.Scan(&sha, &n) == nil {
-					total[sha] += n
-				}
-			}
-			rs.Close()
+			ph := idx.Placeholders(len(chunk))
+			countBySHA(db, "files", ph, args, total)
+			countBySHA(db, "quarantine_files", ph, args, boxed)
 		}
 		db.Close()
 	}
-	var last []string
+	var last, toBox []string
 	for sha, n := range moving {
-		if total[sha] >= 2 && total[sha] == n {
+		if total[sha] != n || total[sha]+boxed[sha] < 2 {
+			continue
+		}
+		if boxed[sha] > 0 {
+			toBox = append(toBox, sha)
+		} else {
 			last = append(last, sha)
 		}
 	}
-	if len(last) == 0 {
+	if len(last) == 0 && len(toBox) == 0 {
 		return nil
 	}
-	sort.Strings(last)
-	example := ""
-	for _, p := range liveDBs {
-		db, err := idx.OpenRO(p)
-		if err != nil {
-			continue
+	example := func(sha string) string {
+		for _, p := range liveDBs {
+			db, err := idx.OpenRO(p)
+			if err != nil {
+				continue
+			}
+			var path string
+			err = db.QueryRow(`SELECT path FROM files WHERE sha256=? LIMIT 1`, sha).Scan(&path)
+			db.Close()
+			if err == nil {
+				return path
+			}
 		}
-		var path string
-		err = db.QueryRow(`SELECT path FROM files WHERE sha256=? LIMIT 1`, last[0]).Scan(&path)
-		db.Close()
-		if err == nil {
-			example = path
-			break
+		return ""
+	}
+	var parts []string
+	if len(last) > 0 {
+		sort.Strings(last)
+		parts = append(parts, fmt.Sprintf("Refused: this would move ALL copies of %d duplicated files on the plugged-in disks (e.g. %s). Keep at least one copy of each; copies in snapshots or on phones do not count, they may be out of date.", len(last), example(last[0])))
+	}
+	if len(toBox) > 0 {
+		sort.Strings(toBox)
+		parts = append(parts, fmt.Sprintf("Refused: every other copy of %d duplicated files (e.g. %s) already waits in the farewell box; moving these would put all copies in the box, and releasing it would delete them all. Bring one back first.", len(toBox), example(toBox[0])))
+	}
+	return refusal.New("%s", strings.Join(parts, "\n"))
+}
+
+// countBySHA adds, per sha256, how many rows of table match one of the shas in ph/args.
+func countBySHA(db *sql.DB, table, ph string, args []any, into map[string]int) {
+	rs, err := db.Query(`SELECT sha256, COUNT(*) FROM `+table+` WHERE sha256 IN (`+ph+`) GROUP BY sha256`, args...)
+	if err != nil {
+		return
+	}
+	defer rs.Close()
+	for rs.Next() {
+		var sha string
+		var n int
+		if rs.Scan(&sha, &n) == nil {
+			into[sha] += n
 		}
 	}
-	return refusal.New("Refused: this would move ALL copies of %d duplicated files (e.g. %s). Keep at least one copy of each.", len(last), example)
+}
+
+// markWords is how the page calls the marks, for the refusals.
+var markWords = map[string]string{"keep": "Keep", "review": "Not sure"}
+
+// checkFolderMarks refuses to move a folder that holds items marked Keep or Not sure: the page
+// shows those as not in the let go pile, so sweeping them up with the folder would surprise.
+func checkFolderMarks(picks []*Pick) error {
+	for _, p := range picks {
+		if !p.IsDir {
+			continue
+		}
+		pre := p.Rel + "/"
+		rs, err := p.DB.Query(`SELECT path, mark FROM marks WHERE source_id=? AND substr(path,1,?)=? AND mark<>'delete'`, p.Source.SID, len(pre), pre)
+		if err != nil {
+			return err
+		}
+		type mark struct{ path, word string }
+		var marks []mark
+		for rs.Next() {
+			var m mark
+			if rs.Scan(&m.path, &m.word) == nil {
+				if w := markWords[m.word]; w != "" {
+					m.word = w
+				}
+				marks = append(marks, m)
+			}
+		}
+		rs.Close()
+		if len(marks) == 0 {
+			continue
+		}
+		paths := make([]string, len(p.Files))
+		for i, f := range p.Files {
+			paths[i] = f.Path
+		}
+		sort.Strings(paths)
+		var bad []string // a stale mark, on something the folder does not hold, does not block
+		for _, m := range marks {
+			for i := sort.SearchStrings(paths, m.path); i < len(paths) && strings.HasPrefix(paths[i], m.path); i++ {
+				if paths[i] == m.path || strings.HasPrefix(paths[i], m.path+"/") {
+					bad = append(bad, m.path+" ("+m.word+")")
+					break
+				}
+			}
+		}
+		if len(bad) == 0 {
+			continue
+		}
+		sort.Strings(bad)
+		example := bad[0]
+		if len(bad) > 3 {
+			example = strings.Join(bad[:3], ", ") + fmt.Sprintf(" and %d more", len(bad)-3)
+		}
+		return refusal.New("%s: holds %d items marked Keep or Not sure (e.g. %s); unmark them or move them out of the folder first", p.Rel, len(bad), example)
+	}
+	return nil
 }
 
 var safeRe = regexp.MustCompile(`[^\p{L}\p{N}_ .\-]`)
@@ -342,6 +424,9 @@ func (b Box) LetGo(items []Item) (Moved, error) {
 	defer sel.Close()
 	if len(sel.Picks) == 0 {
 		return res, refusal.New("nothing to move")
+	}
+	if err := checkFolderMarks(sel.Picks); err != nil {
+		return res, err
 	}
 	var live []string
 	for _, d := range b.Catalog.Disks() {

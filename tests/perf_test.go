@@ -66,6 +66,18 @@ var perfBudgets = map[string]budget{
 	"page.ctx_mark_photo":       {100, false}, // right-click a photo, Let go
 	"page.bulk_mark_300":        {150, false}, // select all 300 files shown, Let go
 	"page.tab_dups":             {1000, true},
+	"page.tab_dups_no_hash":     {500, true},
+	"page.filter_kind":          {100, false},
+	"page.click_mark_pile":      {100, false},
+	"page.click_mark_dup":       {100, false},
+	"page.back_dups":            {100, false},
+	"page.back_map":             {100, false},
+	"page.back_folder":          {100, false},
+	"page.back_files":           {100, false},
+	"page.back_search":          {100, false},
+	"page.sql_dups_max":         {2, false},   // hash check and one grouped lookup, not a query per group
+	"page.sql_filter":           {0, false},   // all kinds are part of the folder summary
+	"page.sql_back_max":         {0, false},   // pile and duplicate lookups must not evict recently visited views
 	"page.tab_marks":            {400, false}, // the list of answers, about 300 of them
 	"page.search_name":          {300, true},
 	"page.reload_after_mark":    {1000, true}, // the page reloading its copy after a change

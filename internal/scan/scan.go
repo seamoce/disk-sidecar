@@ -135,7 +135,10 @@ func SHA256(path string) (string, error) {
 var homeSkipDirs = map[string]bool{"node_modules": true, "__pycache__": true, "venv": true, "site-packages": true,
 	"Pods": true, "vcpkg_installed": true}
 
-// Run scans o.Root into the index o.DB as source o.Label. It runs at background priority, so a
+// Checks normally use the same priority as standalone scans.
+var checkPriority = background
+
+// Run scans o.Root into the index o.DB as source o.Label. It runs below normal priority, so a
 // scan of the disk the system runs on does not slow down the rest of the computer.
 func Run(o Options) (Stats, error) {
 	type result struct {
@@ -145,7 +148,11 @@ func Run(o Options) (Stats, error) {
 	c := make(chan result, 1)
 	go func() {
 		runtime.LockOSThread() // never unlocked: the thread ends with this goroutine, and its lowered priority with it
-		background()
+		if o.WriteLock != nil && !IsHome(o.Root) {
+			checkPriority()
+		} else {
+			background()
+		}
 		st, err := run(o)
 		c <- result{st, err}
 	}()

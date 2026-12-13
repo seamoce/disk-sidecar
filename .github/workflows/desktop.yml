@@ -1,0 +1,41 @@
+name: desktop
+on: workflow_call
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-latest, os: darwin, arch: arm64}
+          - {runner: macos-latest, os: darwin, arch: amd64}
+          - {runner: windows-latest, os: windows, arch: amd64}
+          - {runner: windows-latest, os: windows, arch: arm64}
+          - {runner: ubuntu-24.04, os: linux, arch: amd64}
+          - {runner: ubuntu-24.04-arm, os: linux, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Build and package the desktop window
+        shell: bash
+        env:
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: ${{ runner.os == 'Windows' && '0' || '1' }}
+          NAME: disk-sidecar-desktop-${{ matrix.os }}-${{ matrix.arch }}
+        run: |
+          ./build.sh desktop
+          cd dist
+          case "$RUNNER_OS" in
+            macOS) ditto -c -k --keepParent 'Disk Sidecar.app' "$NAME.zip" ;;
+            Windows) 7z a "$NAME.zip" 'Disk Sidecar.exe' ;;
+            Linux) tar czf "$NAME.tar.gz" disk-sidecar ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/disk-sidecar-desktop-*
+          if-no-files-found: error

@@ -83,7 +83,9 @@ func (s *Server) startJob(fn func(*Job) (any, error)) (*Job, error) {
 		}
 	}
 	s.jt.mu.Unlock()
+	s.jobs.Add(1)
 	go func() {
+		defer s.jobs.Done()
 		s.opMu.Lock()
 		defer s.opMu.Unlock()
 		res, err := fn(job)

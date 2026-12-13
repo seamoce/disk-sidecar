@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Disk Sidecar</string>
+  <key>CFBundleExecutable</key><string>sidecar</string>
+  <key>CFBundleIdentifier</key><string>com.github.seamoce.disk-sidecar</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSRemovableVolumesUsageDescription</key><string>Catalog files on connected disks and save your choices on each disk.</string>
+</dict>
+</plist>

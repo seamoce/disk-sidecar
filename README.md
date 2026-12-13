@@ -2,7 +2,7 @@
 
 *Keep what sparks joy. Thank the rest, and let it go.*
 
-A catalog that lives on each of your external disks. Open it in the browser to see what is on
+A catalog that lives on each of your external disks. Open Disk Sidecar to see what is on
 the disk, where the space goes, what is duplicated and what you can let go of. The same index is
 a plain SQLite file, so scripts and LLMs can search it too.
 
@@ -11,8 +11,8 @@ a plain SQLite file, so scripts and LLMs can search it too.
 Plug in several disks and Sidecar shows them side by side, compares folders across disks and
 finds the files that exist twice. It runs on your own computer; nothing is sent anywhere.
 
-- **One program, nothing to install first.** A single executable per system (macOS, Linux,
-  Windows), with the app inside. No Python, no runtime, no packages.
+- **One desktop window.** On macOS, Windows and Linux the app uses the system WebView. No browser tab,
+  Terminal or listening port. A self-contained command-line build is also available.
 - **One catalog per disk.** `<disk>/.sidecar/index.db` describes that disk and only that disk. It
   travels with the disk, and so do the programs: plug the disk into another computer and open it.
 - **The disk is the truth.** The index is a snapshot. When Sidecar starts it re-checks every
@@ -25,12 +25,17 @@ finds the files that exist twice. It runs on your own computer; nothing is sent 
 
 ## Install
 
-1. Download the build for your system from the
-   [releases page](https://github.com/seamoce/disk-sidecar/releases). To use the same disk on
-   several kinds of computer, download `disk-sidecar-…-all-systems.zip` and unzip it.
-2. **Double click the program you downloaded.** Your browser opens and asks where to install Disk
-   Sidecar: choose a connected disk and press Install. It copies itself there and scans the disk. No
-   terminal needed. (Already installed disks are offered too, as Update.)
+1. From [releases](https://github.com/seamoce/disk-sidecar/releases), extract the
+   `disk-sidecar-desktop-<system>-<architecture>` archive for your computer:
+   - **Mac:** open `Disk Sidecar.app` (`darwin-arm64` for Apple silicon, `darwin-amd64` for Intel).
+   - **Windows:** open `Disk Sidecar.exe`. Requires Microsoft's WebView2 Runtime.
+   - **Linux:** run `disk-sidecar`. Requires GTK 3 and WebKitGTK 4.1 (on Ubuntu: `libwebkit2gtk-4.1-0`).
+
+   The `sidecar-…` downloads and `all-systems.zip` are the portable CLI edition. They use a browser
+   instead of a system WebView. You can install a different build for each system on the same disk.
+2. **Double click the app.** Choose a connected disk and press Install. It copies itself there and
+   scans the disk. If you already have a catalog, the app opens it directly. Choose **Install on a
+   disk… → Update** to switch that disk's old launcher to the desktop build.
 
    If you prefer the terminal, the same thing from the command line (this also offers to scan):
 
@@ -47,15 +52,20 @@ finds the files that exist twice. It runs on your own computer; nothing is sent 
    another folder.
 3. To open the catalog later, double click **Open Sidecar** in the root of the disk
    (`Open Sidecar.command` on Mac and Linux, `Open Sidecar.bat` on Windows; if macOS blocks it, right
-   click and choose Open). The hidden `.sidecar` folder has the same launchers. Your browser opens a
-   page served from your own computer, `http://127.0.0.1:8765`.
+   click and choose Open). The hidden `.sidecar` folder has the same launchers. They use the default
+   mode of the installed build. You can also just reopen the app on your computer.
+
+**Closing the app.** Close the window or choose Quit. Sidecar finishes active disk operations and
+removes its temporary catalog. Opening the desktop app again while it's running brings back the
+existing window. No separate server starts or needs stopping.
 
 **Updates.** The app asks GitHub, at most once a day, whether a newer release exists, and shows a line with
 a link if so. It sends nothing about you or your disks, and never installs by itself. Turn it off with
 `sidecar serve --no-update-check` or `SIDECAR_NO_UPDATE_CHECK=1`. A disk plugged in while the app runs is
 offered a sidecar too (`--no-watch` turns that off).
 
-**Stopping.** Press Ctrl+C or close the Terminal window. Sidecar also stops by itself after 30 minutes
+**Optional browser mode only.** `sidecar serve` opens `http://127.0.0.1:8765`. Press Ctrl+C or close
+its Terminal window to stop. This mode also stops by itself after 30 minutes
 with no page open and nothing running (`--idle-exit 2h` changes that, `--idle-exit 0` turns it off);
 the page says so and reconnects when you start it again. Opening Sidecar while it already runs just
 opens the page; if the running one is an older build (a disk updated meanwhile), it is asked to stop
@@ -65,15 +75,18 @@ left by a server that was killed are removed at the next start.
 The builds are not code-signed, so macOS (Gatekeeper) and Windows (SmartScreen) may warn the first
 time. On a Mac, if a downloaded file is refused, run `xattr -d com.apple.quarantine <file>`.
 
-**From source** (needs Go, nothing else): `./build.sh` builds every system into `dist/`;
-`./build.sh native` builds only the one you are on.
+**Build from source.** With Go installed, run `./build.sh desktop` on the target system (Git Bash on
+Windows). The output is in `dist/`. macOS needs Xcode command line tools. Linux needs a C compiler,
+`pkg-config`, `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`. No Node or Wails CLI is needed. For the
+portable CLI, `./build.sh` cross-builds every system with Go alone; `./build.sh native` builds just
+`dist/sidecar`.
 
 ## Using it
 
 - **Map**: folders as a map sized by space, coloured by file type. Click a folder to open it,
   click a type in the legend to filter. The disks in the left column filter everything.
 - **Search**: names, and the contents of text, code and PDF files (PDFs need `pdftotext` from
-  poppler). Searching inside files needs the server, so open the catalog with `open-sidecar`.
+  poppler). Use the app or `sidecar serve` to search inside files.
 - **Duplicates**: groups of identical files. Run `sidecar hash` once to turn "probably the same"
   (same name and size) into "identical" (same SHA-256).
 - **Compare**: pick two folders, even on different disks: what is only in A, only in B, in both,
@@ -125,7 +138,8 @@ The system disk is not an external disk, so Sidecar does not offer it when it fi
 - Files that are only in the cloud (OneDrive Files On-Demand, iCloud Drive with Optimise Mac Storage) are listed but
   never opened, so nothing is downloaded, not even for a photo preview.
 - The app does not re-check this computer when it starts. **Check now** in the app still does.
-- Every scan runs at background priority, so the disk and processor go to your other programs first.
+- Home scans run at background priority. On macOS with cgo, checks of other disks run at utility
+  priority, below the UI but able to release the write lock promptly for your clicks.
 
 On the system disk Sidecar only ever changes files inside a user
 folder: moving to the farewell box, restoring and copying are refused on the operating system, programs, other
@@ -143,9 +157,11 @@ affected.
    releases everything in the box after you type `let it go`. This is the only step that cannot be
    undone, and the only one that frees space.
 
-The server refuses, whatever the page asks: paths outside a disk, files or folders that changed
-since the last scan, symlinks, anything on a read-only snapshot, and moving every remaining copy of
-a duplicated file across the plugged-in disks. Every action is appended to the disk's `log.csv`.
+The Go core refuses, whatever the page asks: paths outside a disk, files or folders that changed
+since the last scan, symlinks, anything on a read-only snapshot, a folder that holds items marked
+Keep or Not sure, and moving every remaining copy of a duplicated file across the plugged-in disks
+(copies already waiting in the farewell box count as at risk, not as survivors). Every action is
+appended to the disk's `log.csv`.
 
 ### Several disks, and computers you cannot plug in
 
@@ -217,23 +233,35 @@ duplicates across disks, merging, installing and updating, and the server (disks
 changes made by hand, marks routed to the right disk, search inside files, the quarantine and every
 rule that protects your files). The page's dependencies (sql.js, MIT; Atkinson Hyperlegible, SIL
 OFL) are vendored in `internal/assets/web/vendor`, so it works offline. SQLite is
-[modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), pure Go, which is why no C compiler is
-needed and every system builds from a single machine.
+[modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), pure Go. The desktop build adds
+[Wails](https://wails.io/) and passes requests to the same handlers in memory. Only the optional
+browser mode opens a socket.
 
 **Performance.** A separate harness builds a fake disk of 100,000 files (sparse, so it takes little
-space), serves it and times what a person waits for: the page loading, a click on Keep / Let go, the
-tidying piles, the page refreshing after a change, and a click while the check at start rewrites the
-index. The page is driven in headless Chrome by `tests/perf/page.mjs` (Node 22 or later, no packages;
-skipped without Node or Chrome). Every measure has a budget and the test fails over it. Two counters
-are exact: a click on an answer runs no SQL at all, and drawing a folder never reads the whole disk.
+space), serves it and times opening and revisiting folders and tabs, filtering, marking files, and
+saving a mark during a check. `tests/perf/page.mjs` drives headless Chrome (Node 22 or later, no
+packages; skipped without Node or Chrome). The test fails over budget. It also checks that answering,
+filtering the folder map by type and revisiting the tested views run no SQL in the page, that a
+folder never scans the whole disk, and that Duplicates runs at most two queries, with or without hashes.
 
 ```sh
-SIDECAR_PERF=1 go test ./tests -run TestPerf -v                          # about 20 s
+SIDECAR_PERF=1 go test ./tests -run TestPerf -v                          # 100,000 files
 SIDECAR_PERF=1 SIDECAR_PERF_FILES=300000 go test ./tests -run TestPerf -v  # a bigger disk
 ```
 
 `SIDECAR_PERF_SLACK=2` doubles the time budgets on a slow machine, `SIDECAR_PERF_OUT=run.json` saves
 the measures to compare two runs, `SIDECAR_CHROME=path` picks the browser.
+
+**Desktop launch.** On a graphical desktop with the build prerequisites and a default browser,
+close existing Sidecar windows, then run:
+
+```sh
+SIDECAR_LAUNCH=1 go test ./tests -run '^TestLaunch$' -count=1 -v
+SIDECAR_LAUNCH=1 SIDECAR_LAUNCH_VERIFY=1 go test ./tests -run '^TestLaunch$' -count=1 -v
+```
+
+This opens real windows and browser tabs. The second run includes startup verification. See
+[desktop performance](docs/desktop-performance.md) for what the test measures and its limits.
 
 What has and has not been checked:
 

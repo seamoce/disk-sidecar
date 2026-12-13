@@ -182,7 +182,11 @@ func (s *Server) state() map[string]any {
 	if warnings == nil {
 		warnings = []string{}
 	}
-	return map[string]any{"actions": true, "version": assets.Version, "build": build(), "quarantine": farewell.Box{Catalog: cat}.Contents(),
+	var id string
+	if !s.desktop { // only a listening server needs an executable hash for port takeover
+		id = build()
+	}
+	return map[string]any{"actions": true, "version": assets.Version, "build": id, "quarantine": farewell.Box{Catalog: cat}.Contents(),
 		"sources": out, "startup_job": startup, "verify": verify, "warnings": warnings}
 }
 

@@ -4,7 +4,8 @@ This folder is the catalog of the disk it sits on. It is created and updated by 
 (https://github.com/seamoce/disk-sidecar), version in `VERSION`.
 
 - **Open the catalog:** double click `open-sidecar.command` (Mac) or `open-sidecar.bat` (Windows).
-  Nothing else to install. The program for each system is in `bin/`; `sidecar` (or `sidecar.cmd`
+  Desktop builds open a window: close it to quit. Portable CLI builds open your browser instead.
+  The program for each system is in `bin/`; `sidecar` (or `sidecar.cmd`
   on Windows) runs the right one: `./sidecar serve | scan | hash | merge | mcp | version`.
 - **index.db** is a SQLite file describing every file on this disk (and only this disk). Anyone
   or any program that can run SQL can read it; open it read-only.

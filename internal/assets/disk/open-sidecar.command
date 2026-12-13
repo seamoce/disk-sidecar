@@ -1,4 +1,4 @@
 #!/bin/sh
-# Mac and Linux: double click. Starts the local server and opens the catalog in your browser.
+# Desktop builds open their own window; CLI builds open the browser.
 cd "$(dirname "$0")" || exit 1
-exec ./sidecar serve
+exec ./sidecar

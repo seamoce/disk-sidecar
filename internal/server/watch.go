@@ -152,8 +152,15 @@ func (s *Server) watchOnce(w *watcher, first bool) {
 
 func (s *Server) watchDisks() {
 	s.watchOnce(s.watch, true)
-	for range time.Tick(watchEvery) {
-		s.watchOnce(s.watch, false)
+	tick := time.NewTicker(watchEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-s.quit:
+			return
+		case <-tick.C:
+			s.watchOnce(s.watch, false)
+		}
 	}
 }
 

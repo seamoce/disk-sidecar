@@ -34,6 +34,10 @@ body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.5 v
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .hide { display: none !important; }
+#question { width: min(32rem, 90vw); padding: 1.4rem; border: 2px solid var(--ink); color: var(--ink); background: var(--paper); }
+#question::backdrop { background: #0006; }
+#question p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 1rem; }
+#question input { width: 100%; margin-bottom: 1rem; }
 .muted { color: var(--muted); }
 
 /* shell: the rail is the "sidecar" */
@@ -179,7 +183,7 @@ td.path .thumb, .group .p .thumb { float: left; margin-top: 1px; }
 .mk.more button { background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); font-size: .85rem; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule); }
 .mk.more button:hover { color: var(--ink); text-decoration-color: var(--ink); }
 
-.group { padding: .9rem 0 .6rem; border-top: 2px solid var(--ink); }
+.group { padding: .9rem 0 .6rem; border-top: 2px solid var(--ink); content-visibility: auto; contain-intrinsic-block-size: auto 12rem; }
 .group h4 { margin: 0 0 .3rem; font-size: 1rem; }
 .group h4 .muted { font-weight: 400; }
 .group .f { overflow-wrap: anywhere; padding: .5rem 0; border-top: 1px solid var(--rule); display: flex; gap: .4rem 1.5rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
@@ -394,6 +398,13 @@ td.path .thumb, .group .p .thumb { float: left; margin-top: 1px; }
   <div id="loading" role="progressbar" aria-label="Loading" aria-hidden="true"><i></i></div>
 </div>
 
+<dialog id="question" aria-labelledby="question-text">
+  <form method="dialog">
+    <p id="question-text"></p>
+    <input aria-labelledby="question-text" autocomplete="off">
+    <div class="row"><button class="btn quiet" value="cancel">Cancel</button><button class="btn" value="ok">Continue</button></div>
+  </form>
+</dialog>
 <script src="vendor/sql-wasm.js"></script>
 <script>
 const KINDS = ['photo', 'video', 'audio', 'document', 'code', 'installer', 'archive', 'lightroom', 'other'];
@@ -401,8 +412,11 @@ const KIND_LABEL = { photo: 'Photos', video: 'Video', audio: 'Audio', document: 
 const kcol = k => `var(--k-${KINDS.includes(k) ? k : 'other'})`;
 const $ = s => document.querySelector(s);
 const nf = new Intl.NumberFormat(undefined, { useGrouping: 'always' });
+const decimal = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+const whole = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const fmt = b => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; }
-  return (i ? b.toLocaleString(undefined, { minimumFractionDigits: b < 100 ? 1 : 0, maximumFractionDigits: b < 100 ? 1 : 0 }) : b) + ' ' + u[i]; };
+  return (i ? (b < 100 ? decimal : whole).format(b) : b) + ' ' + u[i]; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const srcName = s => s.label + (s.kind === 'snapshot' ? ' (snapshot of ' + new Date(s.scanned_at * 1000).toLocaleDateString() + ')' : s.kind === 'phone' ? ' (phone, read ' + new Date(s.scanned_at * 1000).toLocaleDateString() + ')' : '');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -417,6 +431,20 @@ try { mapOpen = localStorage.getItem('sidecar-map') !== 'closed'; const v = loca
 /* ---------- marks: kept in the index of the disk the file lives on (saved by the server);
    without the server they stay in this browser only ---------- */
 let marks = {};
+// A hidden tab already owns its DOM. Reuse it until the data or display options change.
+let painted = {};
+const viewKey = (...parts) => JSON.stringify([actions, previews, ...parts]);
+function reuseList(list, key) {
+  if (list?.key !== key) return false;
+  if (list.dirty) paintRows(list.body);
+  list.dirty = false;
+  return true;
+}
+function markSaveFailed(e) {
+  painted = {};
+  toast('Could not save your choice: ' + e.message);
+  rerenderCurrent();
+}
 const mkey = (sid, p) => sid + '|' + p;
 function loadMarks() {
   marks = {};
@@ -430,7 +458,7 @@ function setMark(sid, p, m) {
     const label = (sources.find(s => s.id === sid) || {}).label;
     api('api/marks', { items: [{ source: label, path: p, mark: next }] }).catch(e => {
       if (prev) marks[k] = prev; else delete marks[k];
-      toast('Could not save your choice: ' + e.message); rerenderCurrent();
+      markSaveFailed(e);
     });
   } else { try { localStorage.setItem('sidecar-marks', JSON.stringify(marks)); } catch (e) {} }
 }
@@ -440,7 +468,7 @@ function setMarks(items, m) { // many at once; m null removes the answer
   if (TOKEN && actions) {
     api('api/marks', { items: items.map(i => ({ source: (sources.find(s => s.id === i.sid) || {}).label, path: i.path, mark: m })) }).catch(e => {
       prev.forEach(([k, v]) => { if (v) marks[k] = v; else delete marks[k]; });
-      toast('Could not save your choice: ' + e.message); rerenderCurrent();
+      markSaveFailed(e);
     });
   } else { try { localStorage.setItem('sidecar-marks', JSON.stringify(marks)); } catch (e) {} }
 }
@@ -448,7 +476,12 @@ function setMarks(items, m) { // many at once; m null removes the answer
 let sel = new Map(), selScope = '';
 const selCell = (sid, p) => `<td class="sel"><input type="checkbox" class="sel" data-sid="${sid}" data-p="${esc(p)}" aria-label="Select" ${sel.has(mkey(sid, p)) ? 'checked' : ''}></td>`;
 const selHead = '<th class="sel"><input type="checkbox" class="selall" aria-label="Select all"></th>';
-function scopeTo(scope) { if (scope !== selScope) { selScope = scope; sel.clear(); } updateSelbar(); }
+function clearSelection() {
+  sel.clear();
+  document.querySelectorAll('input.sel:checked, input.selall:checked').forEach(x => { x.checked = false; });
+  updateSelbar();
+}
+function scopeTo(scope) { if (scope !== selScope) { selScope = scope; if (sel.size) clearSelection(); } }
 function updateSelbar() {
   const n = sel.size; $('#selbar').classList.toggle('hide', !n);
   $('#selcount').textContent = n + (n === 1 ? ' item selected' : ' items selected');
@@ -460,19 +493,24 @@ document.addEventListener('change', e => {
     updateSelbar();
   } else if (c.classList.contains('sel')) {
     const k = mkey(c.dataset.sid, c.dataset.p);
-    c.checked ? sel.set(k, { sid: +c.dataset.sid, path: c.dataset.p }) : sel.delete(k); updateSelbar();
+    c.checked ? sel.set(k, { sid: +c.dataset.sid, path: c.dataset.p }) : sel.delete(k);
+    const all = c.closest('table, .group')?.querySelector('input.selall');
+    if (!c.checked && all) all.checked = false;
+    updateSelbar();
   }
 });
-function applySel(m) { const items = [...sel.values()]; setMarks(items, m); sel.clear(); updateSelbar(); rerenderCurrent(); renderRail(); }
+function applySel(m) { setMarks([...sel.values()], m); clearSelection(); paintMarks(); }
 $('#selbar').addEventListener('click', e => { const b = e.target.closest('button[data-b]'); if (b) applySel(b.dataset.b); });
 $('#selundo').onclick = () => applySel(null);
-$('#selclear').onclick = () => { sel.clear(); updateSelbar(); rerenderCurrent(); };
+$('#selclear').onclick = clearSelection;
 const currentTab = () => (document.querySelector('#nav button.on') || {}).dataset.tab;
 function rerenderCurrent() { const b = document.querySelector('#nav button.on'); if (b) b.click(); }
 function markOf(sid, p) { // a mark on a folder covers everything inside it
-  const parts = p.split('/');
-  for (let i = parts.length; i > 0; i--) { const m = marks[mkey(sid, parts.slice(0, i).join('/'))]; if (m) return m; }
-  return '';
+  for (;;) {
+    const m = marks[mkey(sid, p)]; if (m) return m;
+    const i = p.lastIndexOf('/'); if (i < 0) return '';
+    p = p.slice(0, i);
+  }
 }
 // Kondo vocabulary: only the words on screen change; stored marks stay keep / delete / review
 const MK = { keep: 'Keep', review: 'Not sure', delete: 'Let go' };
@@ -491,17 +529,24 @@ const pathCell = (p, hl = esc) => { const i = p.lastIndexOf('/'); return (i > 0 
 const rowCls = (sid, p) => { const m = markOf(sid, p); return m ? ` class="m-${m}"` : ''; };
 
 /* ---------- db helpers ---------- */
-// The files never change while a copy of the index is open, so answers are kept until the next
-// open(): a click on Keep / Let go redraws the view without asking SQLite again. Callers must not
-// change the rows they get. The compare tab's temporary tables change, so they are never kept.
+// Cache reads for this snapshot only. Evict one least-recently-used result, not the entire
+// working set. Never mutate cached rows or cache the compare tab's temporary tables.
+const maxQueries = 400;
 let qcache = new Map();
 function q(sql, params = []) {
   const key = /tmp_/.test(sql) ? '' : sql + '\u0000' + JSON.stringify(params);
-  if (key && qcache.has(key)) return qcache.get(key);
+  if (key && qcache.has(key)) {
+    const hit = qcache.get(key);
+    qcache.delete(key); qcache.set(key, hit);
+    return hit;
+  }
   const st = db.prepare(sql); st.bind(params); const rows = [];
   while (st.step()) rows.push(st.getAsObject());
   st.free();
-  if (key) { if (qcache.size > 400) qcache.clear(); qcache.set(key, rows); }
+  if (key) {
+    if (qcache.size >= maxQueries) qcache.delete(qcache.keys().next().value);
+    qcache.set(key, rows);
+  }
   return rows;
 }
 // The files under a folder (pre ends with "/", or is "" for the whole disk) as a range on the
@@ -533,7 +578,7 @@ document.addEventListener('error', e => {
   else if (c.contains('pimg')) { e.target.parentElement.classList.add('noimg'); e.target.remove(); } // no preview for this one: show its type instead
 }, true);
 
-/* ---------- local server (only when the page is served by serve.py) ---------- */
+/* ---------- local requests (desktop or browser mode) ---------- */
 const TOKEN = (document.querySelector('meta[name=sidecar-token]') || {}).content || '';
 let actions = false, quarState = { quarantine: [] }, watchedJob = null;
 // loading() shows the top bar while a request is out, if it lasts more than a moment
@@ -600,7 +645,7 @@ $('#previews').onchange = e => {
 async function reloadDb(tab) {
   // the server may have to rebuild its copy of the catalog first, which takes a while on a big disk
   $('#busy-title').textContent = 'Refreshing the catalog'; $('#busy-bar').style.width = '0%';
-  $('#busy-text').textContent = 'The server is preparing the catalog…';
+  $('#busy-text').textContent = 'Preparing the catalog…';
   $('#busy').classList.remove('hide');
   try {
     const r = await loading(fetch('index.db', { cache: 'no-store' }));
@@ -665,7 +710,9 @@ async function boot() {
 }
 function open(bytes, fromReload) {
   if (db) db.close(); // the old copy lives in WebAssembly memory, which is not collected by itself
-  db = new SQL.Database(bytes); qcache = new Map(); searchCache = {};
+  db = new SQL.Database(bytes); qcache = new Map(); searchCache = {}; painted = {};
+  cmpReady = false; $('#cmp-out').replaceChildren();
+  clearSelection(); clearTimeout(stimer); searchSeq++;
   try { sources = q('SELECT id, label, scanned_at, kind FROM sources ORDER BY id'); }
   catch (e) { sources = q('SELECT id, label, scanned_at FROM sources ORDER BY id'); }
   if (diskParam && !fromReload && sources.some(s => s.id === +diskParam)) state.source = String(+diskParam);
@@ -677,7 +724,7 @@ function open(bytes, fromReload) {
   $('#skind').innerHTML = kopt;
   $('#drop').classList.add('hide'); $('#app').classList.remove('hide');
   renderRail();
-  renderMap();
+  if (currentTab() === 'map') renderMap();
   if (fromReload) return;
   refreshActions().then(() => { const t = location.hash.slice(1); const b = t && document.querySelector(`#nav button[data-tab="${t}"]`); if (b) b.click(); else rerenderCurrent(); });
 }
@@ -706,6 +753,10 @@ function renderRail() {
   $('#nmarks').textContent = Object.keys(marks).length || '';
 }
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
+  if (currentTab() !== b.dataset.tab) {
+    scopeTo(b.dataset.tab);
+    clearTimeout(stimer); searchSeq++; // a late search must not reset selection in the new tab
+  }
   document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('on', x === b));
   ['map', 'search', 'dups', 'cmp', 'marks', 'quar'].forEach(t => $('#tab-' + t).classList.toggle('hide', t !== b.dataset.tab));
   $('#nmarks').textContent = Object.keys(marks).length || '';
@@ -714,31 +765,36 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
 
 /* ---------- treemap ---------- */
 const prefixOf = () => state.prefix ? state.prefix + '/' : '';
-function children() {
-  const pre = prefixOf(); const [w, p] = where(pre);
-  return q(`SELECT name, isdir, SUM(size) size, COUNT(*) n, MIN(sid) sid, kind FROM (
-      SELECT source_id sid, size, kind,
-        CASE WHEN instr(seg,'/')>0 THEN substr(seg,1,instr(seg,'/')-1) ELSE seg END name,
-        instr(seg,'/')>0 isdir
-      FROM (SELECT source_id, size, kind, substr(path, ?) seg FROM files WHERE ${w}))
-    GROUP BY name, isdir ORDER BY size DESC`, [pre.length + 1, ...p]);
+// One read per folder, independent of the selected type. A trailing slash distinguishes a
+// directory from a file; at the top level the scan has already split out the folder name.
+function mapRows(bySource) {
+  if (bySource) return q(`SELECT source_id sid, kind, SUM(size) size, COUNT(*) n FROM files GROUP BY source_id, kind`);
+  const pre = prefixOf(), [w, p] = where(pre, false);
+  const start = [...pre].length + 1; // SQLite substr counts Unicode code points
+  const child = pre ? `COALESCE(NULLIF(substr(path, ?, instr(substr(path, ?), '/')), ''), name)`
+    : `CASE WHEN top <> '' THEN top || '/' ELSE name END`;
+  return q(`SELECT ${child} child, kind, SUM(size) size, COUNT(*) n, MIN(source_id) sid
+    FROM files WHERE ${w} GROUP BY child, kind`, pre ? [start, start, ...p] : p);
 }
-function kindTotals() {
-  const pre = prefixOf(); const [w, p] = where(pre, false);
-  return Object.fromEntries(q(`SELECT kind, SUM(size) s FROM files WHERE ${w} GROUP BY kind`, p).map(r => [r.kind, r.s]));
-}
-// the kind that takes the most space in each sub-folder of this view, all in one query
-let domCache = { rows: null, by: {} };
-function dominantKind(name) {
-  const pre = prefixOf(); const [w, p] = where(pre);
-  const rows = q(`SELECT name, kind, SUM(size) s FROM (
-      SELECT kind, size, substr(seg, 1, instr(seg,'/')-1) name FROM (SELECT kind, size, substr(path, ?) seg FROM files WHERE ${w}) WHERE instr(seg,'/')>0)
-    GROUP BY name, kind`, [pre.length + 1, ...p]);
-  if (domCache.rows !== rows) {
-    const by = {}; rows.forEach(r => { if (!by[r.name] || r.s > by[r.name].s) by[r.name] = r; });
-    domCache = { rows, by };
+function mapSummary(bySource) {
+  const entries = new Map(), kt = {};
+  let total = 0, files = 0;
+  for (const r of mapRows(bySource)) {
+    kt[r.kind] = (kt[r.kind] || 0) + r.size;
+    if (state.kind !== 'all' && r.kind !== state.kind) continue;
+    const key = bySource ? r.sid : r.child;
+    let item = entries.get(key);
+    if (!item) {
+      const isdir = bySource || key.endsWith('/');
+      const name = bySource ? sources.find(s => s.id === r.sid).label : isdir ? key.slice(0, -1) : key;
+      item = { name, isdir: +isdir, sid: r.sid, size: 0, n: 0, dominant: -1 };
+      entries.set(key, item);
+    }
+    if (r.size > item.dominant) { item.dominant = r.size; item.kind = r.kind; }
+    item.size += r.size; item.n += r.n;
+    total += r.size; files += r.n;
   }
-  return (domCache.by[name] || {}).kind || 'other';
+  return { kids: [...entries.values()].sort((a, b) => b.size - a.size), kt, total, files };
 }
 function squarify(items, x, y, w, h) { // items sorted by value, descending
   const out = []; const total = items.reduce((s, i) => s + i.v, 0); if (!total) return out;
@@ -754,25 +810,21 @@ function squarify(items, x, y, w, h) { // items sorted by value, descending
   }
   return out;
 }
-function sourceRows() { // with several disks, the first level is the disk itself, never a mix of their folders
-  const kw = state.kind === 'all' ? '' : ' AND kind = ?', kp = state.kind === 'all' ? [] : [state.kind];
-  return q(`SELECT source_id sid, SUM(size) size, COUNT(*) n FROM files WHERE 1 ${kw} GROUP BY source_id ORDER BY size DESC`, kp)
-    .map(r => ({ ...r, name: (sources.find(s => s.id === r.sid) || {}).label || '?', isdir: 1,
-      kind: (q(`SELECT kind FROM files WHERE source_id = ? ${kw} GROUP BY kind ORDER BY SUM(size) DESC LIMIT 1`, [r.sid, ...kp])[0] || {}).kind }));
-}
 /* photo grid: only photos and videos, the big previews, a page of tiles at a time */
 let galleryLimit = 120, galleryScope = '';
 const GAL_SORT = { 'size-desc': ['size', -1, 'Largest first'], 'mtime-desc': ['mtime', -1, 'Newest first'], 'mtime-asc': ['mtime', 1, 'Oldest first'], 'name-asc': ['name', 1, 'Name'] };
 function renderGallery() {
   const pre = prefixOf(), [w, p] = where(pre, false);
-  const scope = [state.source, state.prefix, state.kind].join('|'); if (scope !== galleryScope) { galleryScope = scope; galleryLimit = 120; }
+  const key = viewKey(state, galleryLimit);
+  if (painted.gallery?.key === key) { $('#mapinfo').textContent += painted.gallery.caption; return; }
   const kinds = state.kind === 'photo' || state.kind === 'video' ? [state.kind] : ['photo', 'video'];
   const base = `FROM files WHERE ${w} AND +kind IN (${kinds.map(() => '?').join(',')})`, bp = [...p, ...kinds];
   const total = q('SELECT COUNT(*) n ' + base, bp)[0].n;
   const col = { name: 'name COLLATE NOCASE', size: 'size', mtime: 'mtime' }[state.sort] || 'size';
   const rows = q(`SELECT source_id sid, path, size, mtime, kind ${base} ORDER BY ${col} ${state.dir > 0 ? 'ASC' : 'DESC'}, path LIMIT ?`, [...bp, galleryLimit]);
   const cur = Object.keys(GAL_SORT).find(k => GAL_SORT[k][0] === state.sort && GAL_SORT[k][1] === state.dir) || 'size-desc';
-  $('#mapinfo').textContent += ` ${nf.format(total)} photos and videos here` + (total > rows.length ? `, showing ${nf.format(rows.length)}.` : '.');
+  const caption = ` ${nf.format(total)} photos and videos here` + (total > rows.length ? `, showing ${nf.format(rows.length)}.` : '.');
+  $('#mapinfo').textContent += caption;
   $('#gallery').innerHTML = !rows.length ? '<p class="muted">No photos or videos here.</p>' :
     `<div class="ghead"><label>Sort <select id="gsort" aria-label="Sort photos">${Object.entries(GAL_SORT).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v[2]}</option>`).join('')}</select></label>
        <button class="btn quiet" id="gselall">Select the ${nf.format(rows.length)} shown</button>
@@ -783,11 +835,12 @@ function renderGallery() {
       return `<figure class="pt${m ? ' m-' + m : ''}" data-sid="${r.sid}" data-p="${esc(r.path)}"><label class="pbox${src ? '' : ' noimg'}" data-ext="${r.kind === 'video' ? '▶ ' : ''}${esc(ext)}">${src ? `<img class="pimg" loading="lazy" decoding="async" alt="" src="${src}">` : ''}<input type="checkbox" class="sel" data-sid="${r.sid}" data-p="${esc(r.path)}" aria-label="Select ${esc(r.path)}" ${sel.has(mkey(r.sid, r.path)) ? 'checked' : ''}>${m ? `<span class="chip" style="background:${MKCOL[m]}">${MK[m]}</span>` : ''}</label>
         <figcaption><span class="pn" title="${esc(r.path)}">${esc(r.path.slice(i + 1))}</span><span class="muted">${fmt(r.size)}, ${new Date(r.mtime * 1000).toLocaleDateString()}</span></figcaption></figure>`;
     }).join('') + '</div>' + (total > rows.length ? `<p><button class="btn" id="gmore">Show ${nf.format(Math.min(120, total - rows.length))} more</button></p>` : '');
+  painted.gallery = { key, caption };
   const gs = $('#gsort'); if (gs) gs.onchange = () => { const v = GAL_SORT[gs.value]; state.sort = v[0]; state.dir = v[1]; galleryLimit = 120; renderMap(); };
   const gm = $('#gmore'); if (gm) gm.onclick = () => { galleryLimit += 120; renderMap(); };
   const ga = $('#gselall'); if (ga) ga.onclick = () => { $('#gallery').querySelectorAll('input.sel').forEach(x => { x.checked = true; sel.set(mkey(x.dataset.sid, x.dataset.p), { sid: +x.dataset.sid, path: x.dataset.p }); }); updateSelbar(); };
 }
-function fileListHtml(bySource) {
+function fileListHtml() {
   const pre = prefixOf(), [w, p] = where(pre), multi = sources.length > 1;
   const col = { name: 'name COLLATE NOCASE', size: 'size', mtime: 'mtime' }[state.sort] || 'size';
   const rows = q(`SELECT source_id sid, path, size, mtime, kind FROM files WHERE ${w} ORDER BY ${col} ${state.dir > 0 ? 'ASC' : 'DESC'}, path LIMIT 300`, p);
@@ -805,18 +858,22 @@ $('#listing').onclick = e => {
 };
 function renderMap() {
   scopeTo(['map', state.source, state.prefix, state.view, state.kind].join('|'));
+  if (state.view === 'photos') {
+    const scope = JSON.stringify([state.source, state.prefix, state.kind]);
+    if (scope !== galleryScope) { galleryScope = scope; galleryLimit = 120; }
+  }
+  const key = viewKey(state, mapOpen, galleryLimit, innerWidth, innerHeight);
+  if (painted.map === key) return;
   $('#viewsw').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === state.view));
   $('#maptoggle').textContent = mapOpen ? 'Hide map' : 'Show map'; $('#maptoggle').setAttribute('aria-expanded', mapOpen);
   const bySource = state.source === 'all' && !state.prefix && sources.length > 1;
-  const kids = bySource ? sourceRows() : children();
+  const { kids, kt, total, files } = mapSummary(bySource);
   const parts = state.prefix ? state.prefix.split('/') : [];
   const rootName = state.source === 'all' ? 'All disks' : ((sources.find(s => s.id === +state.source) || {}).label || 'Disk');
   const crumbs = [`<a data-p="">${esc(rootName)}</a>`].concat(parts.map((p, i) => i === parts.length - 1 ? esc(p) : `<a data-p="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</a>`));
   $('#crumbs').innerHTML = parts.length ? crumbs.join('<span class="sep">/</span>') : esc(rootName);
   $('#crumbs').querySelectorAll('a').forEach(a => a.onclick = () => { state.prefix = a.dataset.p; renderMap(); });
-  const total = kids.reduce((s, k) => s + k.size, 0), files = kids.reduce((s, k) => s + k.n, 0);
   $('#mapinfo').textContent = `${fmt(total)} in ${nf.format(files)} files` + (state.kind !== 'all' ? `, only ${KIND_LABEL[state.kind].toLowerCase()}` : '') + (bySource ? '. Click a disk to open it.' : '. Click a folder to open it.');
-  const kt = kindTotals();
   $('#legend').innerHTML = `<button data-k="all" class="${state.kind === 'all' ? 'on' : ''}"><span class="t">All</span></button>` +
     KINDS.filter(k => kt[k]).map(k => `<button data-k="${k}" class="${state.kind === k ? 'on' : ''}"><i style="background:${kcol(k)}"></i><span class="t">${KIND_LABEL[k]}</span><span class="sz">${fmt(kt[k])}</span></button>`).join('');
   $('#legend').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { state.kind = b.dataset.k; renderMap(); });
@@ -824,10 +881,9 @@ function renderMap() {
   const W = tm.clientWidth, H = tm.clientHeight;
   const tiles = !mapOpen ? [] : squarify(kids.filter(k => k.size > 0).slice(0, 60).map(k => ({ ...k, v: k.size })), 0, 0, W, H).filter(t => t.w >= 3 && t.h >= 3);
   tm.innerHTML = kids.length ? tiles.map(t => {
-    const kind = bySource ? t.kind : t.isdir ? dominantKind(t.name) : t.kind;
-    const m = bySource ? '' : markOf(t.sid, prefixOf() + t.name);
-    return `<div class="tile ${t.isdir ? 'dir' : ''} ${m ? 'm-' + m : ''}" data-name="${esc(t.name)}" data-dir="${t.isdir}" title="${esc(t.name)}: ${fmt(t.size)}, ${nf.format(t.n)} files"
-      style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${kcol(kind)}">${t.w > 70 && t.h > 36 ? `<b>${esc(t.name)}${t.isdir && !bySource ? '/' : ''}</b>${fmt(t.size)}` : ''}</div>`;
+    const path = prefixOf() + t.name, m = bySource ? '' : markOf(t.sid, path);
+    return `<div class="tile ${t.isdir ? 'dir' : ''} ${m ? 'm-' + m : ''}" data-name="${esc(t.name)}" data-dir="${t.isdir}" ${bySource ? '' : `data-sid="${t.sid}" data-p="${esc(path)}"`} title="${esc(t.name)}: ${fmt(t.size)}, ${nf.format(t.n)} files"
+      style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${kcol(t.kind)}">${t.w > 70 && t.h > 36 ? `<b>${esc(t.name)}${t.isdir && !bySource ? '/' : ''}</b>${fmt(t.size)}` : ''}</div>`;
   }).join('') : '';
   tm.classList.toggle('hide', !kids.length || !mapOpen);
   tm.querySelectorAll('.tile.dir').forEach(el => el.onclick = () => {
@@ -835,17 +891,26 @@ function renderMap() {
     else state.prefix = prefixOf() + el.dataset.name;
     renderMap();
   });
-  $('#listing').innerHTML = state.view === 'photos' ? '' : state.view === 'files' ? fileListHtml(bySource) : kids.length ? '<tr>' + (bySource ? '' : selHead) + '<th>Name</th><th class="num">Files</th><th class="num">Size</th><th>Share of this view</th><th>Does it spark joy?</th></tr>' +
+  const listing = $('#listing');
+  if (state.view === 'files') {
+    // Retain only the last 300-row file list when switching back to folders or photos.
+    const listKey = viewKey(state);
+    if (!reuseList(painted.files, listKey)) {
+      listing.innerHTML = fileListHtml();
+      painted.files = { key: listKey, body: listing.tBodies[0] };
+    } else if (painted.files.body.parentNode !== listing) listing.replaceChildren(painted.files.body);
+  } else listing.innerHTML = state.view === 'photos' ? '' : kids.length ? '<tr>' + (bySource ? '' : selHead) + '<th>Name</th><th class="num">Files</th><th class="num">Size</th><th>Share of this view</th><th>Does it spark joy?</th></tr>' +
     kids.slice(0, 200).map((k, ix) => {
       const full = prefixOf() + k.name, pct = total ? k.size / total * 100 : 0;
-      const dot = ix < 60 ? `<span class="dot" style="background:${kcol(bySource ? k.kind : k.isdir ? dominantKind(k.name) : k.kind)}"></span>` : '<span class="dot" style="background:transparent"></span>';
-      return `<tr${bySource ? '' : rowCls(k.sid, full)}>${bySource ? '' : selCell(k.sid, full)}<td class="name">${dot}${!k.isdir ? thumb(k.sid, full) : ''}${k.isdir ? `<span class="link" ${bySource ? `data-src-go="${k.sid}"` : `data-go="${esc(full)}"`}>${esc(k.name)}${bySource ? '' : '/'}</span>` : esc(k.name)}</td><td class="num">${nf.format(k.n)}</td><td class="num">${fmt(k.size)}</td><td class="share"><span class="bar"><i style="width:${Math.max(2, Math.round(pct))}%"></i></span>${pct.toLocaleString(undefined, { maximumFractionDigits: 1 })}%</td><td>${bySource ? '' : mkButtons(k.sid, full)}</td></tr>`;
+      const dot = ix < 60 ? `<span class="dot" style="background:${kcol(k.kind)}"></span>` : '<span class="dot" style="background:transparent"></span>';
+      return `<tr${bySource ? '' : rowCls(k.sid, full)}>${bySource ? '' : selCell(k.sid, full)}<td class="name">${dot}${!k.isdir ? thumb(k.sid, full) : ''}${k.isdir ? `<span class="link" ${bySource ? `data-src-go="${k.sid}"` : `data-go="${esc(full)}"`}>${esc(k.name)}${bySource ? '' : '/'}</span>` : esc(k.name)}</td><td class="num">${nf.format(k.n)}</td><td class="num">${fmt(k.size)}</td><td class="share"><span class="bar"><i style="width:${Math.max(2, Math.round(pct))}%"></i></span>${percent.format(pct)}%</td><td>${bySource ? '' : mkButtons(k.sid, full)}</td></tr>`;
     }).join('') : '<tr><td class="muted">Nothing to show with these filters.</td></tr>';
   if (state.view === 'files') $('#mapinfo').textContent += ' Listing up to 300 files below, sorted by ' + ({ name: 'name', size: 'size', mtime: 'date' }[state.sort]) + '.';
   $('#listing').classList.toggle('hide', state.view === 'photos'); $('#gallery').classList.toggle('hide', state.view !== 'photos');
   if (state.view === 'photos') renderGallery();
   $('#listing').querySelectorAll('[data-go]').forEach(a => a.onclick = () => { state.prefix = a.dataset.go; renderMap(); });
   $('#listing').querySelectorAll('[data-src-go]').forEach(a => a.onclick = () => { state.source = a.dataset.srcGo; state.prefix = ''; renderRail(); renderMap(); });
+  painted.map = key;
 }
 
 /* ---------- search ---------- */
@@ -856,8 +921,14 @@ const ftsQuery = s => s.split(/\s+/).filter(Boolean).map(t => '"' + t.replace(/"
 let searchSeq = 0, searchCache = {};
 async function runSearch() {
   const term = $('#q').value.trim(), scope = $('#sscope').value, kind = $('#skind').value;
-  if (term.length < 2) { $('#sinfo').textContent = 'Type at least two characters.'; $('#results').innerHTML = ''; return; }
-  const seq = ++searchSeq;
+  const seq = ++searchSeq, key = viewKey(term, scope, kind, state.source);
+  scopeTo('search|' + JSON.stringify([term, scope, kind, state.source]));
+  if (reuseList(painted.search, key)) return;
+  // Don't leave the old disk's results actionable while waiting for a text search.
+  delete painted.search;
+  $('#results').replaceChildren();
+  if (term.length < 2) { $('#sinfo').textContent = 'Type at least two characters.'; return; }
+  $('#sinfo').textContent = 'Searching…';
   let extra = '', ep = [];
   if (kind !== 'all') { extra += ' AND f.kind = ?'; ep.push(kind); }
   if (state.source !== 'all') { extra += ' AND f.source_id = ?'; ep.push(+state.source); }
@@ -874,13 +945,15 @@ async function runSearch() {
       try {
         const label = state.source === 'all' ? '' : ((sources.find(s => s.id === +state.source) || {}).label || '');
         const u = 'api/search?' + new URLSearchParams({ q: term, kind, source: label });
-        const j = searchCache[u] || (searchCache = { [u]: await api(u) })[u]; // a click on an answer redraws without asking again
+        const j = searchCache[u] || await api(u);
+        if (seq !== searchSeq) return;
+        searchCache = { [u]: j };
         j.rows.forEach(h => { const s = sources.find(x => x.label === h.source); if (s) rows.push({ sid: s.id, path: h.path, size: h.size, kind: h.kind, how: h.how }); });
       } catch (e) { note = ' Searching inside files failed: ' + e.message; }
     } else { note = ' To search inside files, start Sidecar with open-sidecar.'; }
   }
   if (seq !== searchSeq) return;       // a newer search has started
-  scopeTo(['search', term, scope, kind, state.source].join('|'));
+  painted.search = note ? null : { key, body: $('#results') };
   const seen = new Set(); rows = rows.filter(r => { const k = r.sid + '|' + r.path; return seen.has(k) ? false : seen.add(k); });
   $('#sinfo').textContent = (rows.length ? `${nf.format(rows.length)} results${rows.length >= 150 ? ', showing the first 150' : ''}.` : 'No results.') + note;
   const re = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/&/g, '&amp;'), 'ig');
@@ -890,28 +963,46 @@ async function runSearch() {
 }
 
 /* ---------- duplicates ---------- */
+// Pick the largest groups once, then fetch all their members together. Filter the groups,
+// not the members: a disk's duplicates include copies living on other disks.
+function duplicateGroups(hasHash) {
+  const filter = sources.length > 1 && state.source !== 'all';
+  const only = filter ? ' AND MAX(source_id = ?)' : '';
+  const candidates = hasHash
+    ? `SELECT sha256 k, MIN(size) size, COUNT(*) n FROM files WHERE sha256 IS NOT NULL GROUP BY sha256`
+    : `SELECT name k, size, COUNT(*) n FROM files NOT INDEXED WHERE size >= 1048576 GROUP BY name, size`;
+  const match = hasHash ? 'f.sha256 = g.k' : 'f.size = g.size AND f.name = g.k';
+  const rows = q(`WITH g AS (${candidates} HAVING n > 1${only} ORDER BY size * (n - 1) DESC LIMIT 200)
+    SELECT g.k, g.size, g.n, f.source_id sid, f.path FROM g JOIN files f ON ${match}
+    ORDER BY g.size * (g.n - 1) DESC, g.k, g.size, f.path`, filter ? [+state.source] : []);
+  const groups = [];
+  let group;
+  for (const r of rows) {
+    if (!group || group.k !== r.k || group.size !== r.size) {
+      group = { k: r.k, size: r.size, n: r.n, files: [] };
+      groups.push(group);
+    }
+    group.files.push(r);
+  }
+  return groups;
+}
 function renderDups() {
   scopeTo('dups|' + state.source);
-  const hasHash = q('SELECT COUNT(*) n FROM files WHERE sha256 IS NOT NULL')[0].n > 0;
-  const minSize = 1024 * 1024;
-  const only = state.source === 'all' ? '' : ' AND %K IN (SELECT %K FROM files WHERE source_id = ' + (+state.source) + ')';
-  let groups;
-  if (hasHash) {
-    groups = q(`SELECT sha256 k, COUNT(*) n, MIN(size) size FROM files WHERE sha256 IS NOT NULL${only.replace(/%K/g, 'sha256')} GROUP BY sha256 HAVING n > 1 ORDER BY size * (n - 1) DESC LIMIT 200`);
-  } else {
-    groups = q(`SELECT name || '|' || size k, COUNT(*) n, size FROM files WHERE size >= ?${only.replace(/%K/g, "name || '|' || size")} GROUP BY name, size HAVING n > 1 ORDER BY size * (n - 1) DESC LIMIT 200`, [minSize]);
-  }
+  const key = viewKey(state.source);
+  if (reuseList(painted.dups, key)) return;
+  const hasHash = q('SELECT 1 FROM files WHERE sha256 IS NOT NULL LIMIT 1').length > 0;
+  const groups = duplicateGroups(hasHash);
   const wasted = groups.reduce((s, g) => s + g.size * (g.n - 1), 0);
   $('#dinfo').textContent = (hasHash
     ? `Identical files (same SHA-256): ${nf.format(groups.length)} groups. `
     : `Probably identical files (same name and size, from 1 MB): ${nf.format(groups.length)} groups. For certainty, run "sidecar hash". `) +
     `Deleting every extra copy frees ${fmt(wasted)}.`;
   $('#dgroups').innerHTML = groups.map(g => {
-    const files = hasHash ? q('SELECT source_id sid, path, size FROM files WHERE sha256 = ? ORDER BY path', [g.k])
-      : q('SELECT source_id sid, path, size FROM files WHERE name || \'|\' || size = ? ORDER BY path', [g.k]);
+    const files = g.files;
     return `<div class="group"><h4>${g.n} copies of ${fmt(g.size)} <span class="muted">${fmt(g.size * (g.n - 1))} could be freed</span><label><input type="checkbox" class="selall"> select all ${g.n}</label></h4>` +
       files.map(f => `<div class="f${markOf(f.sid, f.path) ? ' m-' + markOf(f.sid, f.path) : ''}"><input type="checkbox" class="sel" data-sid="${f.sid}" data-p="${esc(f.path)}" aria-label="Select ${esc(f.path)}" ${sel.has(mkey(f.sid, f.path)) ? 'checked' : ''}><span class="p">${thumb(f.sid, f.path)}${pathCell(f.path)}<span class="dir">on ${esc((sources.find(s => s.id === f.sid) || {}).label || '')}</span></span>${mkButtons(f.sid, f.path)}</div>`).join('') + '</div>';
   }).join('');
+  painted.dups = { key, body: $('#dgroups') };
 }
 
 /* ---------- compare two folders ---------- */
@@ -926,7 +1017,7 @@ function initCmp() {
       ORDER BY 1`);
     $('#folders').innerHTML = f.map(x => `<option value="${esc(x.p)}">`).join('');
     cmpReady = true;
-  }
+  } else paintRows($('#cmp-out'));
 }
 $('#cmp-go').onclick = runCmp;
 function side(name, sid, prefix) {
@@ -972,30 +1063,72 @@ function markRows() {
   return Object.entries(marks).map(([k, m]) => { const i = k.indexOf('|'), sid = +k.slice(0, i), p = k.slice(i + 1);
     return { sid, path: p, mark: m, source: (sources.find(s => s.id === sid) || {}).label || sid }; });
 }
-function sizeOf(sid, p) {
-  return q(`SELECT COALESCE(SUM(s),0) s, COALESCE(SUM(n),0) n FROM (
-      SELECT SUM(size) s, COUNT(*) n FROM files WHERE source_id = ? AND path = ?
-      UNION ALL SELECT SUM(size), COUNT(*) FROM files WHERE source_id = ? AND path >= ? AND path < ?)`, [sid, p, sid, p + '/', p + '0'])[0];
+// One bounded lookup per batch rather than one cache entry per mark. Use exact paths
+// for files and indexed ranges for folders. Stale marks still get a zero.
+function itemSizes(rows) {
+  const sizes = new Map();
+  for (let i = 0; i < rows.length; i += 300) {
+    const batch = rows.slice(i, i + 300);
+    const stats = q(`WITH wanted(sid,p) AS (VALUES ${batch.map(() => '(?,?)').join(',')})
+      SELECT sid, p, COALESCE(SUM(size),0) s, COUNT(files.id) n FROM wanted LEFT JOIN files
+      ON source_id = sid AND (path = p OR (path >= p || '/' AND path < p || '0'))
+      GROUP BY sid, p`, batch.flatMap(r => [r.sid, r.path]));
+    for (const stat of stats) sizes.set(mkey(stat.sid, stat.p), stat);
+  }
+  return sizes;
+}
+function totalSize(rows) {
+  let sizes = painted.marks?.sizes;
+  if (!sizes || !rows.every(r => sizes.has(mkey(r.sid, r.path)))) sizes = itemSizes(rows);
+  return rows.reduce((total, r) => total + sizes.get(mkey(r.sid, r.path)).s, 0);
 }
 function renderMarks() {
-  const rows = markRows(); let del = 0;
-  const html = rows.map(r => { const z = sizeOf(r.sid, r.path); if (r.mark === 'delete') del += z.s;
+  const key = viewKey();
+  if (painted.marks?.key === key) return;
+  const rows = markRows(), sizes = itemSizes(rows);
+  const html = rows.map(r => { const z = sizes.get(mkey(r.sid, r.path));
     return `<tr${rowCls(r.sid, r.path)}><td class="path">${thumb(r.sid, r.path)}${pathCell(r.path)}</td><td>${esc(r.source)}</td><td class="num">${nf.format(z.n)}</td><td class="num">${fmt(z.s)}</td><td>${mkButtons(r.sid, r.path)}</td></tr>`; }).join('');
   $('#marklist').innerHTML = rows.length ? '<tr><th>Item</th><th>Disk</th><th class="num">Files</th><th class="num">Size</th><th>Does it spark joy?</th></tr>' + html : '';
-  const cnt = m => rows.filter(r => r.mark === m).length;
-  $('#minfo').innerHTML = rows.length ? `<span class="tally">${Object.keys(MK).map(m => `<span><i style="background:${MKCOL[m]}"></i>${MK[m]} <b>${nf.format(cnt(m))}</b>${m === 'delete' ? ' (' + fmt(del) + ')' : ''}</span>`).join('')}</span>`
+  painted.marks = { key, sizes };
+  renderTally();
+}
+function renderTally() {
+  const counts = {keep: 0, review: 0, delete: 0};
+  let del = 0;
+  for (const [k, m] of Object.entries(marks)) {
+    counts[m]++;
+    if (m === 'delete') del += painted.marks.sizes.get(k).s;
+  }
+  $('#minfo').innerHTML = Object.keys(marks).length ? `<span class="tally">${Object.keys(MK).map(m => `<span><i style="background:${MKCOL[m]}"></i>${MK[m]} <b>${nf.format(counts[m])}</b>${m === 'delete' ? ' (' + fmt(del) + ')' : ''}</span>`).join('')}</span>`
     : 'Nothing sorted yet. Hold each file or folder and ask: does it spark joy? Answer Keep, Not sure (still deciding) or Let go. Nothing changes on the disk.';
 }
-function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click(); }
+// WKWebView doesn't provide browser prompt/confirm dialogs or blob downloads.
+const desktop = window.go?.main?.Window;
+function ask(message, typed = false) {
+  if (!desktop) return typed ? prompt(message) : confirm(message);
+  const dialog = $('#question'), input = $('#question input');
+  $('#question-text').textContent = message;
+  input.hidden = !typed; input.value = ''; dialog.returnValue = '';
+  dialog.showModal();
+  if (typed) input.focus();
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue === 'ok' ? (typed ? input.value : true) : null);
+  });
+}
+if (desktop) window.alert = toast;
+function download(name, text) {
+  if (desktop) return desktop.Export(name, text).catch(e => toast('Could not export: ' + e));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click();
+}
 $('#exp-csv').onclick = () => download('sidecar-marks.csv', 'disk,path,mark\n' + markRows().map(r => [r.source, r.path, r.mark].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n'));
 $('#exp-sh').onclick = () => download('sidecar-delete-list.txt', '# Paths in the Let go pile, relative to the disk root. Check before using them.\n' + markRows().filter(r => r.mark === 'delete').map(r => r.source + '\t' + r.path).join('\n'));
 $('#clear-marks').onclick = async () => {
-  if (!confirm('Start over and put everything back in one pile?')) return;
+  if (!await ask('Start over and put everything back in one pile?')) return;
   if (TOKEN && actions) {
     try { await api('api/marks', { items: markRows().map(r => ({ source: r.source, path: r.path, mark: null })) }); }
     catch (e) { return alert('Could not start over:\n\n' + e.message); }
   }
-  marks = {}; try { localStorage.removeItem('sidecar-marks'); } catch (e) {}
+  marks = {}; painted = {}; try { localStorage.removeItem('sidecar-marks'); } catch (e) {}
   renderMarks(); $('#nmarks').textContent = '';
 };
 
@@ -1003,8 +1136,8 @@ $('#clear-marks').onclick = async () => {
 $('#do-quar').onclick = async () => {
   const del = markRows().filter(r => r.mark === 'delete');
   if (!del.length) return toast('Nothing marked Let go yet.');
-  const size = del.reduce((s, r) => s + sizeOf(r.sid, r.path).s, 0);
-  if (!confirm(`Thank ${del.length} item${del.length === 1 ? '' : 's'} (${fmt(size)}) for their service and move ${del.length === 1 ? 'it' : 'them'} to the farewell box?\n\nNothing is deleted yet: you can bring ${del.length === 1 ? 'it' : 'them'} back from the Farewell box tab.`)) return;
+  const size = totalSize(del);
+  if (!await ask(`Thank ${del.length} item${del.length === 1 ? '' : 's'} (${fmt(size)}) for their service and move ${del.length === 1 ? 'it' : 'them'} to the farewell box?\n\nNothing is deleted yet: you can bring ${del.length === 1 ? 'it' : 'them'} back from the Farewell box tab.`)) return;
   try {
     const res = await runJob('api/quarantine', { items: del.map(r => ({ source: r.source, path: r.path })) }, 'Saying thank you and moving to the farewell box');
     toast(`Thank you, and goodbye: ${nf.format(res.files)} files (${fmt(res.bytes)}) are in the farewell box.`);
@@ -1025,13 +1158,62 @@ function renderQuar() {
 }
 $('#q-empty').onclick = async () => {
   const tot = quarState.quarantine.reduce((s, m) => s + m.size, 0);
-  const t = prompt(`Release ${quarState.quarantine.length} items (${fmt(tot)}) for good? Thank them once more: once released they are gone forever and cannot be brought back.\n\nType "let it go" when you are ready:`);
+  const t = await ask(`Release ${quarState.quarantine.length} items (${fmt(tot)}) for good? Thank them once more: once released they are gone forever and cannot be brought back.\n\nType "let it go" when you are ready:`, true);
   if (!t || t.trim().toLowerCase() !== 'let it go') return;
   try { const r = await runJob('api/empty', { confirm: t }, 'Releasing with gratitude'); toast(`Released with gratitude: ${nf.format(r.deleted)} items (${fmt(r.bytes)}). Space freed.`); await reloadDb('quar'); }
   catch (e) { alert('Not released:\n\n' + e.message); }
 };
 
 /* mark buttons, everywhere */
+function updateMarkClass(el, m) {
+  for (const k of Object.keys(MK)) el.classList.toggle('m-' + k, m === k);
+}
+function paintRows(panel, button) {
+  const buttons = button ? [button] : panel.querySelectorAll('button[data-m=keep]');
+  for (const b of buttons) {
+    const sid = +b.dataset.sid, path = b.dataset.p, picked = marks[mkey(sid, path)];
+    const row = b.closest('tr, .f');
+    if (panel.id === 'tab-marks' && !picked) { row.remove(); continue; }
+    if (row) updateMarkClass(row, markOf(sid, path));
+    for (const choice of b.parentElement.children) {
+      const on = choice.dataset.m === picked;
+      if (choice.classList.contains('on') !== on) {
+        choice.classList.toggle('on', on);
+        choice.setAttribute('aria-pressed', on);
+      }
+    }
+  }
+}
+function paintMarks(button) {
+  const tab = currentTab(), panel = $('#tab-' + tab);
+  // Patch only the active view. Retained file and duplicate lists can refresh their
+  // answers in place when next shown, including marks inherited from a folder.
+  if (tab !== 'marks') delete painted.marks;
+  if (tab !== 'map') delete painted.map;
+  if (painted.files && (tab !== 'map' || state.view !== 'files')) painted.files.dirty = true;
+  if (tab !== 'map' || state.view !== 'photos') delete painted.gallery;
+  if (painted.dups && tab !== 'dups') painted.dups.dirty = true;
+  if (painted.search && tab !== 'search') painted.search.dirty = true;
+  const count = Object.keys(marks).length;
+  $('#nmarks').textContent = count || '';
+  // Compare can show the same path twice, or both a folder and its children.
+  paintRows(panel, tab === 'cmp' ? null : button);
+  if (tab === 'marks') {
+    if (!count) $('#marklist').replaceChildren();
+    renderTally();
+  }
+  if (tab !== 'map') return;
+  for (const tile of panel.querySelectorAll('.tile[data-sid]')) updateMarkClass(tile, markOf(+tile.dataset.sid, tile.dataset.p));
+  if (state.view !== 'photos') return;
+  for (const tile of panel.querySelectorAll('.pt')) {
+    const m = markOf(+tile.dataset.sid, tile.dataset.p);
+    updateMarkClass(tile, m);
+    let chip = tile.querySelector('.chip');
+    if (!m) { chip?.remove(); continue; }
+    if (!chip) { chip = document.createElement('span'); chip.className = 'chip'; tile.querySelector('.pbox').append(chip); }
+    chip.style.background = MKCOL[m]; chip.textContent = MK[m];
+  }
+}
 document.addEventListener('click', e => {
   const b = e.target.closest('.mk button'); if (!b || b.dataset.b) return; // data-b: the selection bar's own buttons
   if (b.classList.contains('rv')) {
@@ -1050,7 +1232,7 @@ document.addEventListener('click', e => {
     return;
   }
   setMark(+b.dataset.sid, b.dataset.p, b.dataset.m);
-  rerenderCurrent(); renderRail();
+  paintMarks(b);
 });
 
 /* ---------- right-click menu on photo tiles ---------- */
@@ -1077,8 +1259,8 @@ $('#gallery').addEventListener('contextmenu', e => {
     if (a === 'copy') return openCopy(items.map(x => ({ source: label(x), path: x.path })));
     if (a === 'show') return api('api/reveal', { source: label(items[0]), path: items[0].path }).catch(err => toast(err.message));
     setMarks(items, a === 'none' ? null : a);
-    if (inSel) sel.clear();
-    updateSelbar(); rerenderCurrent(); renderRail();
+    if (inSel) clearSelection();
+    paintMarks();
   };
 });
 document.addEventListener('click', e => { if (!e.target.closest('#ctx')) closeCtx(); });
@@ -1096,9 +1278,9 @@ async function freeOnPhone(items) {
   try { r = await runJob('api/phone/release', { items, dry: true }, 'Checking the copies on your disks'); }
   catch (e) { alert('Cannot check:\n\n' + e.message); return; }
   if (!r.release) return alert(`None of these files is proven safe yet, so nothing can be removed from the phone.\n\nCopy them to a disk first ("copy to…").` + (r.unsafe.length ? '\n\nNo copy found for: ' + r.unsafe.join(', ') : ''));
-  const typed = prompt(`${nf.format(r.release)} files (${fmt(r.bytes)}) have an identical copy on a disk, checked just now.\n` +
+  const typed = await ask(`${nf.format(r.release)} files (${fmt(r.bytes)}) have an identical copy on a disk, checked just now.\n` +
     (r.kept ? `${nf.format(r.kept)} files (${fmt(r.kept_bytes)}) have no proven copy and stay on the phone.\n` : '') +
-    `\nThank them for the memories. The phone has no farewell box, so once released they are gone for good, and the copies on your disks are what remain.\nType "let it go" when you are ready.`);
+    `\nThank them for the memories. The phone has no farewell box, so once released they are gone for good, and the copies on your disks are what remain.\nType "let it go" when you are ready.`, true);
   if (!typed || typed.trim().toLowerCase() !== 'let it go') return;
   try {
     const d = await runJob('api/phone/release', { items, confirm: 'let it go' }, 'Letting go, with thanks');
@@ -1121,7 +1303,7 @@ function openCopy(items) {
   const targets = sources.filter(x => x.kind === 'disk' && live.has(x.label));
   if (!targets.length) return toast('No disk to copy to is connected.');
   copyItems = items;
-  const bytes = items.reduce((a, it) => { const s = sources.find(x => x.label === it.source); return a + (s ? sizeOf(s.id, it.path).s : 0); }, 0);
+  const bytes = totalSize(items.map(it => ({ sid: sources.find(s => s.label === it.source)?.id, path: it.path })).filter(r => r.sid != null));
   $('#copyto-what').textContent = items.length === 1 ? `${items[0].source}: ${items[0].path} (${fmt(bytes)})` : `${nf.format(items.length)} items (${fmt(bytes)})`;
   $('#copyto-disk').innerHTML = targets.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join('');
   $('#copyto-path').value = '';
@@ -1168,6 +1350,10 @@ function showUpdate(u) {
   $('#upd').classList.toggle('hide', !u);
   if (u) { $('#upd-link').textContent = 'Version ' + u.version + ' is available'; $('#upd-link').href = u.url; }
 }
+if (desktop) $('#upd-link').onclick = e => {
+  e.preventDefault();
+  if (e.currentTarget.origin === 'https://github.com') window.runtime.BrowserOpenURL(e.currentTarget.href);
+};
 $('#upd-skip').onclick = async () => { const u = offeredUpdate; showUpdate(null); try { await api('api/update/skip', { version: u.version }); } catch (e) {} };
 
 /* ---------- install on a disk ---------- */

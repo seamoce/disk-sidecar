@@ -33,6 +33,7 @@ import (
 type Config struct {
 	Port            int
 	HomeDB          string   // use this index as the home disk (development); default: the disk the program is on
+	HomeDisk        string   // the disk the program is installed on, when it runs from a copy on this computer
 	Mounts          []string // extra folders that contain mounted disks
 	NoDefaultMounts bool
 	NoOpen          bool
@@ -45,6 +46,8 @@ type Config struct {
 // Server holds the state of a running server.
 type Server struct {
 	cfg        Config
+	desktop    bool // in-process WebView requests only, never on a TCP listener
+	jobs       sync.WaitGroup
 	token      string
 	gen        atomic.Int64 // bumped after every change we make, to refresh the page's copy
 	opMu       sync.Mutex   // one writing action at a time
@@ -68,10 +71,13 @@ type Server struct {
 	quitOnce   sync.Once
 }
 
+func newServer(cfg Config) *Server {
+	return &Server{cfg: cfg, token: newToken(24), jt: jobTable{jobs: map[string]*Job{}}, watch: newWatcher(), upd: newUpdater(),
+		started: time.Now(), quit: make(chan struct{})}
+}
+
 // Run starts the server and blocks until interrupted.
 func Run(cfg Config, out io.Writer) error {
-	s := &Server{cfg: cfg, token: newToken(24), jt: jobTable{jobs: map[string]*Job{}}, watch: newWatcher(), upd: newUpdater(),
-		started: time.Now(), quit: make(chan struct{})}
 	url := fmt.Sprintf("http://127.0.0.1:%d/catalog.html", cfg.Port)
 	addr := fmt.Sprintf("127.0.0.1:%d", cfg.Port)
 	ln, err := net.Listen("tcp", addr)
@@ -106,26 +112,36 @@ func Run(cfg Config, out io.Writer) error {
 			return fmt.Errorf("cannot listen on port %d: %w", cfg.Port, err)
 		}
 	}
+	s := newServer(cfg)
+	fmt.Fprintf(out, "Sidecar %s: %s\n", assets.Version, url)
+	s.start(out)
+	return s.serve(ln, url, out)
+}
+
+func (s *Server) start(out io.Writer) {
 	cat := s.catalog()
 	disks := cat.Disks()
-	fmt.Fprintf(out, "Sidecar %s: %s\n", assets.Version, url)
 	for _, d := range disks {
 		fmt.Fprintf(out, "  disk: %s  (%d sources)\n", d.Root, len(cat.In(d.DB)))
 	}
 	if len(disks) == 0 {
 		fmt.Fprintln(out, "  no index found: create one with  sidecar scan <disk> --db <disk>/.sidecar/index.db --source <name>")
 	}
-	fmt.Fprintln(out, "Press Ctrl+C to stop.")
-	if len(disks) > 0 && !cfg.NoVerify {
+	if len(disks) > 0 && !s.cfg.NoVerify {
 		if j, err := s.startJob(s.doVerify2); err == nil {
 			s.startupJob = j.id
 		}
 	}
 	go sweepOldTemps()
 	go s.checkUpdates()
-	if !cfg.NoWatch {
+	if !s.cfg.NoWatch {
 		go s.watchDisks()
 	}
+}
+
+func (s *Server) serve(ln net.Listener, url string, out io.Writer) error {
+	cfg := s.cfg
+	fmt.Fprintln(out, "Press Ctrl+C to stop.")
 	if !cfg.NoOpen {
 		time.AfterFunc(800*time.Millisecond, func() { openBrowser(url) })
 	}
@@ -156,14 +172,19 @@ func Run(cfg Config, out io.Writer) error {
 		srv.Shutdown(ctx) // lets a running request finish, for a moment
 		cancel()
 	}
-	s.idxMu.Lock() // a copy being built finishes or never starts before its folder goes
-	if s.tmp != "" {
-		os.RemoveAll(s.tmp)
-	}
+	s.removeCopy()
 	if err2 != nil && err2 != http.ErrServerClosed {
 		return err2
 	}
 	return nil
+}
+
+func (s *Server) removeCopy() {
+	s.idxMu.Lock()
+	defer s.idxMu.Unlock()
+	if s.tmp != "" {
+		os.RemoveAll(s.tmp)
+	}
 }
 
 // doVerify2 is the check at start. It leaves out this computer: walking a whole home folder at
@@ -184,6 +205,9 @@ func openBrowser(url string) {
 }
 
 func (s *Server) hostOK(r *http.Request) bool {
+	if s.desktop {
+		return r.Host == "wails" || r.Host == "wails.localhost"
+	}
 	return r.Host == fmt.Sprintf("127.0.0.1:%d", s.cfg.Port) || r.Host == fmt.Sprintf("localhost:%d", s.cfg.Port)
 }
 
@@ -340,6 +364,10 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request, p string) {
 		}
 		writeJSON(w, 200, res)
 	case "/api/quit": // a newer Sidecar wants the port
+		if s.desktop {
+			http.NotFound(w, r)
+			return
+		}
 		if s.busy() {
 			fail(w, refuse("Sidecar is busy with a long action: wait for it to finish"))
 			return
@@ -491,7 +519,7 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request, p string) {
 }
 
 func (c Config) places() catalog.Options {
-	return catalog.Options{HomeDB: c.HomeDB, Mounts: c.Mounts, NoDefaultMounts: c.NoDefaultMounts}
+	return catalog.Options{HomeDB: c.HomeDB, HomeDisk: c.HomeDisk, Mounts: c.Mounts, NoDefaultMounts: c.NoDefaultMounts}
 }
 
 // catalog is what is visible now.

@@ -4,10 +4,8 @@
 //   node tests/perf/page.mjs --url http://127.0.0.1:8765/catalog.html --chrome "/path/to/Chrome" --out page.json
 //
 // Run by tests/perf_test.go (TestPerf), which builds the fake disk and starts the server. Every
-// measure is in milliseconds, except page.sql_per_click_max and page.fullscans_click_max: how many SQL
-// statements, and how many full scans of the files table, the worst click ran (a click should run
-// none: the view is redrawn from what the page already read), and page.fullscans_folder_max: full
-// scans while drawing a folder (a folder should cost what it holds, not the whole disk).
+// measure is in milliseconds except page.sql_* and page.fullscans_*. Mark clicks, type filters
+// and revisits should run no SQL. A folder should cost what it holds, not the whole disk.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -100,6 +98,7 @@ async function step(name, body, isClick = false, inFolder = false) {
   if (inFolder) folderScans = Math.max(folderScans, r.scans);
   console.log(`  ${name.padEnd(22)} ${r.ms.toFixed(1).padStart(8)} ms  ${String(r.sql).padStart(4)} sql  ${String(r.scans).padStart(3)} full scans` +
     (r.slow.length ? '\n' + r.slow.map(s => '      ' + s).join('\n') : ''));
+  return r;
 }
 
 try {
@@ -122,13 +121,20 @@ try {
 
   const top = `state.view = 'folders'; state.source = String(sources[0].id); state.kind = 'all';`;
   const click = (sel, root = '#listing') => `const b = document.querySelector('${root} ${sel}'); if (!b) throw new Error('no ${sel}'); b.click();`;
-  await step('render_map_root', `${top} state.prefix = ''; renderMap();`);
+  // Leave the initial view first, so rendering the root isn't just a no-op.
+  await evaluate(`${top} state.prefix = 'Music/Artist 0'; renderMap(); true`);
+  await step('render_map_root', `$('#crumbs a').click()`);
   await step('click_mark_root', click('button[data-m=delete]'), true);
+  const filter = await step('filter_kind', click('button[data-k=photo]', '#legend'));
+  await expect(`state.kind === 'photo' && !!$('#listing [data-go=Photos]') && !$('#listing [data-go=Music]') && !!$('#legend [data-k=audio]')`, 'filter narrows the root but keeps other types available');
+  results['page.sql_filter'] = filter.sql;
+  await evaluate(`$('#legend button[data-k=all]').click()`);
   await step('render_map_folder', `${top} state.prefix = 'Photos/2004'; renderMap();`, false, true);
   await step('click_mark_folder', click('button[data-m=keep]'), true);
   await step('view_files', `${top} state.prefix = 'Photos'; state.view = 'files'; renderMap();`, false, true);
-  await step('click_mark_files', click('button[data-m=review]'), true);
-  await expect(`document.querySelectorAll('#listing tr.m-review').length >= 1`, 'a file answered Not sure shows it');
+  await evaluate(`window.__file = $('#listing button[data-m=review]'); true`);
+  await step('click_mark_files', `__file.click()`, true);
+  await expect(`__file.isConnected && __file.getAttribute('aria-pressed') === 'true' && !!__file.closest('tr.m-review')`, 'marking a file updates the same row');
   await evaluate(`(() => { const c = document.querySelector('#listing input.selall'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); return sel.size; })()`);
   await step('bulk_mark_300', click('button[data-b=delete]', '#selbar'), true);
   await expect(`document.querySelectorAll('#listing tr.m-delete').length >= 300`, 'every ticked file shows Let go');
@@ -136,14 +142,46 @@ try {
   await evaluate(`(() => { const f = document.querySelector('#gallery .pt'); f.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 })); return true; })()`);
   await step('ctx_mark_photo', click('button[data-a=delete]', '#ctx'), true);
   await expect(`!!document.querySelector('#gallery .pt.m-delete')`, 'the photo shows Let go');
-  await evaluate(`state.view = 'folders'; true`);
-  await step('tab_dups', click('button[data-tab=dups]', '#nav'));
-  await step('tab_marks', click('button[data-tab=marks]', '#nav'));
+  await evaluate(`$('#viewsw button[data-v=folders]').click()`);
+  const tab = name => click(`button[data-tab=${name}]`, '#nav');
+  const dup = await step('tab_dups', tab('dups'));
+  await expect(`$('#dinfo').textContent.startsWith('Identical files') && !!$('#dgroups .group .f')`, 'hashed duplicates');
+  await evaluate(`window.__dup = $('#dgroups .f'); __dup.querySelector('input.sel').click()`);
+  await step('tab_marks', tab('marks'));
   await expect(`document.querySelectorAll('#marklist tr').length > 300`, 'the tidying piles list the answers');
+  await step('click_mark_pile', click('button[data-m=review]', '#marklist'), true);
+  const backDups = await step('back_dups', tab('dups'));
+  await expect(`__dup.isConnected && !sel.size && !__dup.querySelector('input.sel').checked`, 'cached duplicates do not restore an old selection');
+  await step('click_mark_dup', click('button[data-m=review]', '#dgroups'), true);
+  const backMap = await step('back_map', tab('map'));
+  const backFolder = await step('back_folder', `$('#crumbs a').click(); $('#listing [data-go=Photos]').click();`);
+  await expect(`state.prefix === 'Photos' && !!$('#listing [data-go]')`, 'returned to the large folder');
+  const backFiles = await step('back_files', click('button[data-v=files]', '#viewsw'));
+  await expect(`__file.isConnected && !$('#listing input:checked') && [...document.querySelectorAll('#listing input.sel')].every(c => {
+    const m = markOf(+c.dataset.sid, c.dataset.p); return m ? c.closest('tr').classList.contains('m-' + m) : !c.closest('tr').className;
+  })`, 'retained files show the latest answers and no stale ticks');
+  await evaluate(`$('#viewsw button[data-v=folders]').click()`);
   await step('search_name', `document.querySelector('#nav button[data-tab=search]').click(); $('#q').value = 'invoice'; await runSearch();`);
+  await evaluate(`window.__result = $('#results td.path'); $('#nav button[data-tab=map]').click()`);
+  const backSearch = await step('back_search', tab('search'));
+  await expect(`!!__result && __result.isConnected`, 'returning to search retains the results');
+  results['page.sql_back_max'] = Math.max(backDups.sql, backMap.sql, backFolder.sql, backFiles.sql, backSearch.sql);
   await step('reload_after_mark', `await reloadDb('map');`);
   await expect(`(async () => { const p = loading(sleep(500)); await sleep(350); const on = $('#loading').classList.contains('on'); await p; return on && !$('#loading').classList.contains('on'); })()`,
     'the loading bar shows during a slow request and hides after');
+  // Use only the disposable in-page database to simulate a disk before its first hash run.
+  await evaluate(`db.run('UPDATE files SET sha256 = NULL'); open(db.export(), true); true`);
+  const probable = await step('tab_dups_no_hash', tab('dups'));
+  await expect(`$('#dinfo').textContent.startsWith('Probably identical') && !!$('#dgroups .group .f') && !__dup.isConnected`, 'reload invalidates hash groups');
+  await expect(`(() => {
+    const hot = q('SELECT label FROM sources');
+    for (let i = 0; i < 410; i++) {
+      q('SELECT ? AS value', [i]);
+      if (q('SELECT label FROM sources') !== hot) return false;
+    }
+    return qcache.size <= 400;
+  })()`, 'cache stays bounded without flushing a frequently used result');
+  results['page.sql_dups_max'] = Math.max(dup.sql, probable.sql);
   results['page.sql_per_click_max'] = worstSql;
   results['page.fullscans_click_max'] = worstScans;
   results['page.fullscans_folder_max'] = folderScans;

@@ -1,5 +1,5 @@
 @echo off
-rem Windows: double click. Starts the local server and opens the catalog in your browser.
+rem Desktop builds open their own window; CLI builds open the browser.
 cd /d "%~dp0"
-call sidecar.cmd serve
-pause
+call sidecar.cmd
+if errorlevel 1 pause

@@ -146,6 +146,10 @@ func (s *Server) checkUpdates() {
 	}
 	for {
 		s.upd.check(url)
-		time.Sleep(time.Hour) // a long-running server notices a release published meanwhile
+		select {
+		case <-s.quit:
+			return
+		case <-time.After(time.Hour): // notice a release published meanwhile
+		}
 	}
 }
